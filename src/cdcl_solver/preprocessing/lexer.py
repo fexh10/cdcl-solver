@@ -17,6 +17,7 @@ class LexerError(ValueError):
 
 _IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
 _SINGLE_CHARACTER_TOKENS = frozenset("!&|()")
+_UNICODE_OPERATORS = {"¬": "!", "∧": "&", "∨": "|", "→": "->", "↔": "<->"}
 
 
 def tokenize(source: str) -> list[Token]:
@@ -32,10 +33,16 @@ def tokenize(source: str) -> list[Token]:
 
         if source.startswith("<->", position):
             value = "<->"
+            width = 3
         elif source.startswith("->", position):
             value = "->"
+            width = 2
+        elif character in _UNICODE_OPERATORS:
+            value = _UNICODE_OPERATORS[character]
+            width = 1
         elif character in _SINGLE_CHARACTER_TOKENS:
             value = character
+            width = 1
         else:
             match = _IDENTIFIER.match(source, position)
             if match is None:
@@ -48,6 +55,6 @@ def tokenize(source: str) -> list[Token]:
             continue
 
         tokens.append(Token(value, value, position))
-        position += len(value)
+        position += width
 
     return tokens

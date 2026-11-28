@@ -53,6 +53,59 @@ def test_parse_formula_builds_expected_ast(source: str, expected: Formula) -> No
 
 
 @pytest.mark.parametrize(
+    ("ascii_source", "unicode_source", "expected"),
+    [
+        ("!p", "¬p", Not(Variable("p"))),
+        ("p & q", "p ∧ q", And(Variable("p"), Variable("q"))),
+        ("p | q", "p ∨ q", Or(Variable("p"), Variable("q"))),
+        ("p -> q", "p → q", Implies(Variable("p"), Variable("q"))),
+        ("p <-> q", "p ↔ q", Iff(Variable("p"), Variable("q"))),
+        (
+            "!(p & q)",
+            "¬(p ∧ q)",
+            Not(And(Variable("p"), Variable("q"))),
+        ),
+        (
+            "!!(p | q)",
+            "¬¬(p ∨ q)",
+            Not(Not(Or(Variable("p"), Variable("q")))),
+        ),
+    ],
+)
+def test_unicode_and_ascii_build_identical_asts(
+    ascii_source: str, unicode_source: str, expected: Formula
+) -> None:
+    assert parse_formula(ascii_source) == expected
+    assert parse_formula(unicode_source) == expected
+
+
+def test_mixed_operators_preserve_precedence() -> None:
+    expected = Iff(
+        Implies(
+            Or(And(Not(Variable("p")), Variable("q")), Variable("r")),
+            Variable("s"),
+        ),
+        Variable("t"),
+    )
+
+    assert parse_formula("¬p & q ∨ r -> s ↔ t") == expected
+    assert parse_formula("!p ∧ q | r → s <-> t") == expected
+
+
+def test_mixed_implication_is_right_associative() -> None:
+    assert parse_formula("p → q -> r") == Implies(
+        Variable("p"), Implies(Variable("q"), Variable("r"))
+    )
+
+
+def test_nested_mixed_operators_and_repeated_negation() -> None:
+    assert parse_formula("¬!¬(p∨q) ∧ (r → (s|t))") == And(
+        Not(Not(Not(Or(Variable("p"), Variable("q"))))),
+        Implies(Variable("r"), Or(Variable("s"), Variable("t"))),
+    )
+
+
+@pytest.mark.parametrize(
     ("source", "message"),
     [
         ("", "Expected a variable"),
@@ -67,6 +120,7 @@ def test_parse_formula_builds_expected_ast(source: str, expected: Formula) -> No
         ("p q", "Unexpected token 'q'"),
         ("p)", "Unexpected token ')'"),
         ("p <-> q <-> r", "Unexpected token '<->'"),
+        ("p ↔ q ↔ r", "Unexpected token '<->'"),
     ],
 )
 def test_parse_formula_rejects_invalid_syntax(source: str, message: str) -> None:
@@ -79,3 +133,6 @@ def test_parse_formula_rejects_invalid_syntax(source: str, message: str) -> None
 def test_parse_formula_reports_invalid_characters_from_lexer() -> None:
     with pytest.raises(LexerError, match="Invalid character '@' at position 2"):
         parse_formula("p @ q")
+
+    with pytest.raises(LexerError, match="Invalid character '⊕' at position 2"):
+        parse_formula("p ⊕ q")

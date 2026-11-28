@@ -39,6 +39,21 @@ def test_tokenize_compound_operators_without_spaces() -> None:
     ]
 
 
+def test_tokenize_unicode_operators_as_ascii_tokens_with_source_positions() -> None:
+    assert tokenize("¬p∧q∨r→s↔t") == [
+        Token("!", "!", 0),
+        Token("IDENTIFIER", "p", 1),
+        Token("&", "&", 2),
+        Token("IDENTIFIER", "q", 3),
+        Token("|", "|", 4),
+        Token("IDENTIFIER", "r", 5),
+        Token("->", "->", 6),
+        Token("IDENTIFIER", "s", 7),
+        Token("<->", "<->", 8),
+        Token("IDENTIFIER", "t", 9),
+    ]
+
+
 @pytest.mark.parametrize(
     ("source", "character", "position"),
     [
@@ -47,6 +62,8 @@ def test_tokenize_compound_operators_without_spaces() -> None:
         ("p <- q", "<", 2),
         ("1p", "1", 0),
         ("α", "α", 0),
+        ("p ⊕ q", "⊕", 2),
+        ("p ⇒ q", "⇒", 2),
     ],
 )
 def test_tokenize_reports_invalid_character(
