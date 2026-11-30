@@ -6,6 +6,11 @@ from pathlib import Path
 
 from cdcl_solver.preprocessing.reduction import encode_entailment
 from cdcl_solver.problem import EntailmentProblem, parse_entailment_problem
+from cdcl_solver.solver.heuristics import (
+    BranchingHeuristic,
+    FirstUnassignedHeuristic,
+    VSIDSHeuristic,
+)
 from cdcl_solver.solver.propagation import propagate
 from cdcl_solver.solver.state import SolverState
 
@@ -51,9 +56,10 @@ def run_initial_propagation(problem: EntailmentProblem) -> tuple[SolverState, in
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Run the input, encoding, and initial propagation pipeline."""
+    """Prepare the solver state and select a possible next decision literal."""
     parser = argparse.ArgumentParser(description="Analyze a propositional entailment problem")
     parser.add_argument("-i", "--input", required=True, help="Path to the input JSON file")
+    parser.add_argument("--heuristic", choices=("vsids", "first"), default="vsids")
     args = parser.parse_args(argv)
 
     try:
@@ -61,5 +67,14 @@ def main(argv: list[str] | None = None) -> int:
     except ValueError as error:
         parser.error(str(error))
 
-    run_initial_propagation(problem)
+    state, conflict = run_initial_propagation(problem)
+    heuristic: BranchingHeuristic
+    if args.heuristic == "vsids":
+        heuristic = VSIDSHeuristic(state.num_variables)
+    else:
+        heuristic = FirstUnassignedHeuristic()
+
+    if conflict is None:
+        next_literal = heuristic.select_literal(state)
+
     return 0
