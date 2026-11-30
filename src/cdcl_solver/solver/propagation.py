@@ -1,0 +1,36 @@
+"""Unit propagation by scanning the clause database."""
+
+from cdcl_solver.solver.state import SolverState
+
+
+def propagate(state: SolverState) -> int | None:
+    """Infer unit literals until no more remain, or return a conflicting clause index."""
+    while True:
+        unit: tuple[int, int] | None = None
+        for clause_index, clause in enumerate(state.clauses):
+            unassigned_literal = 0
+            unassigned_count = 0
+            satisfied = False
+
+            for literal in clause:
+                value = state.values[abs(literal)]
+                if value is None:
+                    unassigned_count += 1
+                    unassigned_literal = literal
+                elif value == (literal > 0):
+                    satisfied = True
+                    break
+
+            if satisfied:
+                continue
+            if unassigned_count == 0:
+                return clause_index
+            if unassigned_count == 1 and unit is None:
+                unit = (unassigned_literal, clause_index)
+
+        if unit is None:
+            state.propagation_head = len(state.trail)
+            return None
+
+        literal, clause_index = unit
+        state.enqueue(literal, reason=clause_index)
