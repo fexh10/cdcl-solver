@@ -1,10 +1,13 @@
-"""Load an entailment problem from a JSON file."""
+"""Load, encode, and initially propagate an entailment problem."""
 
 import argparse
 import json
 from pathlib import Path
 
+from cdcl_solver.preprocessing.reduction import encode_entailment
 from cdcl_solver.problem import EntailmentProblem, parse_entailment_problem
+from cdcl_solver.solver.propagation import propagate
+from cdcl_solver.solver.state import SolverState
 
 
 def load_problem(path: str | Path) -> EntailmentProblem:
@@ -39,15 +42,24 @@ def load_problem(path: str | Path) -> EntailmentProblem:
     return parse_entailment_problem(gamma, conclusion)
 
 
+def run_initial_propagation(problem: EntailmentProblem) -> tuple[SolverState, int | None]:
+    """Encode a problem and propagate its initial unit clauses."""
+    encoder = encode_entailment(problem)
+    num_variables = len(encoder.variable_to_id) + len(encoder.auxiliary_ids)
+    state = SolverState(encoder.clauses, num_variables=num_variables)
+    return state, propagate(state)
+
+
 def main(argv: list[str] | None = None) -> int:
-    """Parse command-line arguments and load the input problem."""
-    parser = argparse.ArgumentParser(description="Load a propositional entailment problem")
+    """Run the input, encoding, and initial propagation pipeline."""
+    parser = argparse.ArgumentParser(description="Analyze a propositional entailment problem")
     parser.add_argument("-i", "--input", required=True, help="Path to the input JSON file")
     args = parser.parse_args(argv)
 
     try:
-        load_problem(args.input)
+        problem = load_problem(args.input)
     except ValueError as error:
         parser.error(str(error))
 
+    run_initial_propagation(problem)
     return 0
