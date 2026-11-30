@@ -20,6 +20,17 @@ def test_initial_unit_propagation_at_level_zero():
     assert state.propagation_head == 1
 
 
+def test_duplicate_literal_is_normalized_and_propagated():
+    clauses = [[2, -2], [1, 1]]
+    state = SolverState(clauses)
+
+    assert state.clauses == [[2, -2], [1]]
+    assert clauses == [[2, -2], [1, 1]]
+    assert propagate(state) is None
+    assert state.trail == [1]
+    assert state.reasons[1] == 1
+
+
 def test_chained_unit_propagation():
     state = SolverState([[-2, 3], [-1, 2], [1]])
 

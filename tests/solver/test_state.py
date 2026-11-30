@@ -15,7 +15,7 @@ from cdcl_solver.solver.state import SolverState
 def test_initial_state(clauses, num_variables, expected_count):
     state = SolverState(clauses, num_variables)
 
-    assert state.clauses is clauses
+    assert state.clauses == clauses
     assert state.num_variables == expected_count
     assert state.values == [None] * (expected_count + 1)
     assert state.levels == [-1] * (expected_count + 1)

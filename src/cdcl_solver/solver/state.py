@@ -19,7 +19,7 @@ class SolverState:
         elif num_variables < inferred_count or num_variables < 0:
             raise ValueError("num_variables must cover all variables in clauses")
 
-        self.clauses = clauses
+        self.clauses = [list(dict.fromkeys(clause)) for clause in clauses]
         self.num_variables = num_variables
         self.values: list[bool | None] = [None] * (num_variables + 1)
         self.levels: list[int] = [-1] * (num_variables + 1)
