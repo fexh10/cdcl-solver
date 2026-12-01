@@ -47,9 +47,13 @@ class CDCLSolver:
     """Solve a CNF with First-UIP clause learning and an injectable heuristic."""
 
     def __init__(
-        self, clauses: list[list[int]], heuristic: BranchingHeuristic | None = None
+        self,
+        clauses: list[list[int]],
+        heuristic: BranchingHeuristic | None = None,
+        *,
+        num_variables: int | None = None,
     ) -> None:
-        self.state = SolverState(clauses)
+        self.state = SolverState(clauses, num_variables=num_variables)
         self.heuristic = (
             heuristic if heuristic is not None else VSIDSHeuristic(self.state.num_variables)
         )

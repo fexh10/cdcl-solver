@@ -1,4 +1,4 @@
-"""Load, encode, and initially propagate an entailment problem."""
+"""Solve propositional entailment problems from the command line."""
 
 import argparse
 import json
@@ -6,6 +6,7 @@ from pathlib import Path
 
 from cdcl_solver.preprocessing.reduction import encode_entailment
 from cdcl_solver.problem import EntailmentProblem, parse_entailment_problem
+from cdcl_solver.solver.cdcl import CDCLSolver
 from cdcl_solver.solver.heuristics import (
     BranchingHeuristic,
     FirstUnassignedHeuristic,
@@ -17,6 +18,12 @@ from cdcl_solver.solver.state import SolverState
 
 def load_problem(path: str | Path) -> EntailmentProblem:
     """Read and parse an entailment problem from a JSON file."""
+    problem, _ = _load_problem_with_source(path)
+    return problem
+
+
+def _load_problem_with_source(path: str | Path) -> tuple[EntailmentProblem, str]:
+    """Load the parsed problem and retain the conclusion as written."""
     try:
         with open(path, encoding="utf-8") as file:
             data = json.load(file)
@@ -44,7 +51,7 @@ def load_problem(path: str | Path) -> EntailmentProblem:
     if not isinstance(conclusion, str):
         raise ValueError("Field 'conclusion' must be a string")
 
-    return parse_entailment_problem(gamma, conclusion)
+    return parse_entailment_problem(gamma, conclusion), conclusion
 
 
 def run_initial_propagation(problem: EntailmentProblem) -> tuple[SolverState, int | None]:
@@ -56,25 +63,43 @@ def run_initial_propagation(problem: EntailmentProblem) -> tuple[SolverState, in
 
 
 def main(argv: list[str] | None = None) -> int:
-    """Prepare the solver state and select a possible next decision literal."""
+    """Solve the encoded problem and report whether the conclusion follows."""
     parser = argparse.ArgumentParser(description="Analyze a propositional entailment problem")
     parser.add_argument("-i", "--input", required=True, help="Path to the input JSON file")
-    parser.add_argument("--heuristic", choices=("vsids", "first"), default="vsids")
+    parser.add_argument("-H", "--heuristic", choices=("vsids", "first"), default="vsids")
     args = parser.parse_args(argv)
 
     try:
-        problem = load_problem(args.input)
+        problem, conclusion = _load_problem_with_source(args.input)
     except ValueError as error:
         parser.error(str(error))
 
-    state, conflict = run_initial_propagation(problem)
-    heuristic: BranchingHeuristic
-    if args.heuristic == "vsids":
-        heuristic = VSIDSHeuristic(state.num_variables)
-    else:
-        heuristic = FirstUnassignedHeuristic()
+    try:
+        encoder = encode_entailment(problem)
+        num_variables = len(encoder.variable_to_id) + len(encoder.auxiliary_ids)
+        heuristic: BranchingHeuristic
+        if args.heuristic == "vsids":
+            heuristic = VSIDSHeuristic(num_variables)
+        else:
+            heuristic = FirstUnassignedHeuristic()
 
-    if conflict is None:
-        next_literal = heuristic.select_literal(state)
+        solver = CDCLSolver(encoder.clauses, heuristic, num_variables=num_variables)
+        result = solver.solve()
+    except (ValueError, RuntimeError) as error:
+        parser.exit(1, f"{parser.prog}: error: {error}\n")
 
+    if not result.satisfiable:
+        print(f"Γ ⊨ {conclusion}")
+        print("S: UNSAT")
+        return 0
+
+    assignment = result.assignment
+    if assignment is None:
+        parser.exit(1, f"{parser.prog}: error: SAT solver returned no assignment\n")
+
+    print(f"Γ ⊭ {conclusion}")
+    print("S: SAT")
+    print("\nCounterexample:")
+    for name, variable in sorted(encoder.variable_to_id.items()):
+        print(f"  {name} = {assignment[variable]}")
     return 0
