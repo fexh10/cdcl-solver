@@ -1,4 +1,6 @@
-"""Propositional resolution for CDCL conflict analysis."""
+"""Propositional resolution and First-UIP conflict analysis."""
+
+from cdcl_solver.solver.state import SolverState
 
 
 def resolve_clauses(first: list[int], second: list[int], pivot: int) -> list[int]:
@@ -21,3 +23,55 @@ def resolve_clauses(first: list[int], second: list[int], pivot: int) -> list[int
             if literal != removed
         )
     )
+
+
+def analyze_conflict(state: SolverState, conflict_clause_index: int) -> tuple[list[int], int]:
+    """Return the First-UIP learned clause and its backjump level."""
+    decision_level = state.decision_level
+    if decision_level <= 0:
+        raise ValueError("conflict analysis requires a positive decision level")
+    if (
+        type(conflict_clause_index) is not int
+        or not 0 <= conflict_clause_index < len(state.clauses)
+    ):
+        raise ValueError("conflict clause index must identify an existing clause")
+
+    learned_clause = list(dict.fromkeys(state.clauses[conflict_clause_index]))
+    if any(
+        state.values[abs(literal)] != (literal < 0) for literal in learned_clause
+    ):
+        raise ValueError("conflict clause must be falsified by the current assignment")
+
+    # Antecedents introduce only variables assigned before the pivot.
+    trail = reversed(state.trail)
+    while True:
+        current_level_literals = {
+            literal
+            for literal in learned_clause
+            if state.levels[abs(literal)] == decision_level
+        }
+        if len(current_level_literals) == 1:
+            break
+        if not current_level_literals:
+            raise ValueError("conflict has no literal at the current decision level")
+
+        pivot = next(
+            (abs(literal) for literal in trail if -literal in current_level_literals),
+            None,
+        )
+        if pivot is None:
+            raise ValueError("no current-level resolution pivot found on the trail")
+
+        reason_index = state.reasons[pivot]
+        if reason_index is None or not 0 <= reason_index < len(state.clauses):
+            raise ValueError(f"resolution pivot {pivot} has no valid antecedent clause")
+        learned_clause = resolve_clauses(
+            learned_clause, state.clauses[reason_index], pivot
+        )
+
+    uip_literal = next(iter(current_level_literals))
+    backjump_level = max(
+        (state.levels[abs(literal)] for literal in learned_clause if literal != uip_literal),
+        default=0,
+    )
+    return learned_clause, backjump_level
