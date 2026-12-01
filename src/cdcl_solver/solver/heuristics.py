@@ -13,6 +13,9 @@ class BranchingHeuristic(ABC):
     def select_literal(self, state: SolverState) -> int | None:
         """Return the next decision literal, or None when all variables are assigned."""
 
+    def on_learned_clause(self, learned_clause: Sequence[int]) -> None:
+        """Receive a learned clause without changing the heuristic by default."""
+
 
 class FirstUnassignedHeuristic(BranchingHeuristic):
     """Choose the smallest unassigned variable with a positive literal."""
@@ -45,9 +48,14 @@ class VSIDSHeuristic(BranchingHeuristic):
             self.activity[variable] += 1.0
 
     def decay_activity(self) -> None:
-        """Apply one decay step when called by the solver's future conflict loop."""
+        """Apply one activity decay step."""
         for variable in range(1, len(self.activity)):
             self.activity[variable] *= self.decay_factor
+
+    def on_learned_clause(self, learned_clause: Sequence[int]) -> None:
+        """Increase activity for the learned clause, then decay all scores."""
+        self.update_activity(learned_clause)
+        self.decay_activity()
 
     def select_literal(self, state: SolverState) -> int | None:
         if state.num_variables >= len(self.activity):
