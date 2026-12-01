@@ -3,9 +3,11 @@ from unittest.mock import mock_open, patch
 
 import pytest
 
-from cdcl_solver.cli import load_problem, main
+from cdcl_solver.cli import main
 from cdcl_solver.preprocessing.ast import And, Formula, Iff, Implies, Not, Or, Variable
-from cdcl_solver.problem import EntailmentProblem, parse_entailment_problem
+from cdcl_solver.preprocessing.reduction import encode_entailment
+from cdcl_solver.problem import parse_entailment_problem
+from cdcl_solver.solver.cdcl import CDCLSolver
 
 
 def _evaluate(formula: Formula, assignment: dict[str, bool]) -> bool:
@@ -26,20 +28,23 @@ def _evaluate(formula: Formula, assignment: dict[str, bool]) -> bool:
             raise AssertionError(f"Unsupported formula: {formula!r}")
 
 
-def test_load_problem_parses_json_into_entailment_problem() -> None:
-    content = '{"gamma": ["p -> q", "q -> r", "p"], "conclusion": "r"}'
+@pytest.mark.parametrize(
+    ("premises", "conclusion", "expected_satisfiable"),
+    [
+        (["p -> q", "q -> r", "p"], "r", False),
+        (["p"], "q", True),
+    ],
+)
+def test_initial_propagation_pipeline(
+    premises: list[str], conclusion: str, expected_satisfiable: bool
+) -> None:
+    problem = parse_entailment_problem(premises, conclusion)
+    encoder = encode_entailment(problem)
 
-    with patch("builtins.open", mock_open(read_data=content)):
-        problem = load_problem("problem.json")
+    result = CDCLSolver(encoder.clauses).solve()
 
-    assert problem == EntailmentProblem(
-        (
-            Implies(Variable("p"), Variable("q")),
-            Implies(Variable("q"), Variable("r")),
-            Variable("p"),
-        ),
-        Variable("r"),
-    )
+    assert result.satisfiable is expected_satisfiable
+    assert result.decisions == 0
 
 
 @pytest.mark.parametrize("heuristic", ["first", "vsids"])
