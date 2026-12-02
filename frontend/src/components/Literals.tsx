@@ -35,24 +35,19 @@ export function Literal({ literal, labels }: { literal: number; labels: LiteralL
   )
 }
 
-export function Clause({
-  literals,
-  labels,
-  notation = 'set',
-}: { literals: readonly number[]; labels: LiteralLabels; notation?: 'set' | 'disjunction' }) {
-  const disjunction = notation === 'disjunction'
-  if (disjunction && literals.length === 0) return '⊥'
+export function Clause({ literals, labels }: { literals: readonly number[]; labels: LiteralLabels }) {
+  if (literals.length === 0) return '⊥'
 
   return (
     <>
-      {disjunction ? '(' : '{'}
+      {'('}
       {literals.map((literal, index) => (
         <Fragment key={index}>
-          {index > 0 && (disjunction ? ' ∨ ' : ', ')}
+          {index > 0 && ' ∨ '}
           <Literal literal={literal} labels={labels} />
         </Fragment>
       ))}
-      {disjunction ? ')' : '}'}
+      {')'}
     </>
   )
 }

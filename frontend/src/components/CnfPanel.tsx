@@ -104,7 +104,7 @@ export default function CnfPanel({ encoding, problem }: { encoding: CNFEncoding;
                     {index > 0 && ' '}
                     <span className="inline-block max-w-full align-top">
                       {index > 0 && '∧ '}
-                      <Clause literals={clause} labels={labels} notation="disjunction" />
+                      <Clause literals={clause} labels={labels} />
                     </span>
                   </Fragment>
                 ))}
