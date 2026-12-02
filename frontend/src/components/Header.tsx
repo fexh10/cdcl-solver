@@ -22,9 +22,9 @@ export default function Header({ page }: { page: 'solver' | 'syntax' }) {
         <a
           href={home}
           aria-current={page === 'solver' ? 'page' : undefined}
-          className="mr-auto inline-flex h-10 items-center gap-2.5 rounded-control text-base font-semibold tracking-tight hover:text-focus"
+          className="mr-auto inline-flex h-10 items-center gap-1 rounded-control text-base font-semibold tracking-tight hover:text-focus"
         >
-          <span aria-hidden="true" className="-translate-y-0.5 font-mono text-[1.75rem] leading-none text-focus">⊨</span>
+          <img src={`${home}favicon.svg`} alt="" className="-ml-1 size-7 shrink-0" />
           CDCL Solver
         </a>
 
