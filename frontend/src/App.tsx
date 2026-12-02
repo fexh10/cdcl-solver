@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react'
 
 import { solveProblem, type SolveRequest } from './api'
+import ExecutionTrace from './components/ExecutionTrace'
 import Header from './components/Header'
 import ProblemEditor from './components/ProblemEditor'
 import ResultPanel, { type SolveState } from './components/ResultPanel'
@@ -39,6 +40,13 @@ export default function App() {
       <main className="mx-auto grid max-w-6xl min-w-0 px-5 py-8 sm:px-8 sm:py-12 md:grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)] lg:py-14">
         <ProblemEditor solving={state.phase === 'solving'} onSolve={handleSolve} />
         <ResultPanel state={state} />
+        {state.phase === 'success' && state.result.trace && (
+          <ExecutionTrace
+            events={state.result.trace}
+            variables={state.result.trace_variables}
+            truncated={state.result.trace_truncated}
+          />
+        )}
       </main>
     </>
   )

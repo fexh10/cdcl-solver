@@ -4,6 +4,7 @@ export interface SolveRequest {
   gamma: string[]
   conclusion: string
   heuristic?: Heuristic
+  trace?: boolean
 }
 
 export interface SolveStatistics {
@@ -12,11 +13,35 @@ export interface SolveStatistics {
   learned_clauses: number
 }
 
+export interface TraceEvent {
+  kind:
+    | 'initial_propagation'
+    | 'decision_level'
+    | 'decision'
+    | 'propagation'
+    | 'conflict'
+    | 'resolution'
+    | 'first_uip'
+    | 'learned_clause'
+    | 'backjump'
+    | 'asserting'
+    | 'outcome'
+  level: number
+  literal: number | null
+  clause: number[]
+  pivot: number | null
+  target_level: number | null
+  satisfiable: boolean | null
+}
+
 export interface SolveResponse {
   status: 'SAT' | 'UNSAT'
   entails: boolean
   counterexample: Record<string, boolean> | null
   statistics: SolveStatistics
+  trace: TraceEvent[] | null
+  trace_variables: Record<string, string> | null
+  trace_truncated: boolean
 }
 
 export async function solveProblem(problem: SolveRequest): Promise<SolveResponse> {

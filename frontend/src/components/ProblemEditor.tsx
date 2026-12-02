@@ -81,6 +81,7 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
       gamma: fields.getAll('gamma').map(String).filter((premise) => premise.trim() !== ''),
       conclusion,
       heuristic: fields.get('heuristic') === 'first' ? 'first' : 'vsids',
+      trace: fields.has('trace') || undefined,
     })
   }
 
@@ -175,6 +176,10 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
               </select>
               <ChevronDown aria-hidden="true" size={15} className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted" />
             </div>
+            <label className="mt-3 inline-flex min-h-6 cursor-pointer items-center gap-2 text-muted hover:text-ink">
+              <input type="checkbox" name="trace" className="size-4 shrink-0 cursor-pointer accent-action" />
+              Execution trace
+            </label>
           </div>
           <button
             type="submit"
