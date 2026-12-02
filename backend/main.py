@@ -1,5 +1,7 @@
 """FastAPI entry point for solving propositional entailment problems."""
 
+from os import getenv
+
 from fastapi import FastAPI, HTTPException, status
 
 from backend.schemas import SolveRequest, SolveResponse, SolveStatistics
@@ -7,6 +9,11 @@ from cdcl_solver.preprocessing.reduction import encode_entailment
 from cdcl_solver.problem import parse_entailment_problem
 from cdcl_solver.solver.cdcl import CDCLSolver
 from cdcl_solver.solver.heuristics import FirstUnassignedHeuristic
+from cdcl_solver.solver.trace import TraceCallback, TraceEvent
+
+MAX_TRACE_EVENTS = int(getenv("CDCL_TRACE_MAX_EVENTS", "10000"))
+if MAX_TRACE_EVENTS < 0:
+    raise ValueError("CDCL_TRACE_MAX_EVENTS must be nonnegative")
 
 app = FastAPI(title="CDCL Solver API")
 
@@ -24,7 +31,30 @@ def solve(request: SolveRequest) -> SolveResponse:
     encoder = encode_entailment(problem)
     num_variables = len(encoder.variable_to_id) + len(encoder.auxiliary_ids)
     heuristic = FirstUnassignedHeuristic() if request.heuristic == "first" else None
-    result = CDCLSolver(encoder.clauses, heuristic, num_variables=num_variables).solve()
+
+    trace_events: list[TraceEvent] | None = None
+    trace_callback: TraceCallback | None = None
+    trace_variables = None
+    trace_truncated = False
+    if request.trace:
+        events: list[TraceEvent] = []
+
+        def collect_trace(event: TraceEvent) -> None:
+            nonlocal trace_truncated
+            if len(events) < MAX_TRACE_EVENTS:
+                events.append(event)
+            else:
+                trace_truncated = True
+
+        trace_events = events
+        trace_callback = collect_trace
+        trace_variables = encoder.id_to_variable | {
+            variable: f"τ{variable}" for variable in encoder.auxiliary_ids
+        }
+
+    result = CDCLSolver(
+        encoder.clauses, heuristic, num_variables=num_variables, trace=trace_callback
+    ).solve()
 
     assignment = result.assignment
     counterexample = None
@@ -42,4 +72,7 @@ def solve(request: SolveRequest) -> SolveResponse:
             conflicts=result.conflicts,
             learned_clauses=result.learned_clauses,
         ),
+        trace=trace_events,
+        trace_variables=trace_variables,
+        trace_truncated=trace_truncated,
     )
