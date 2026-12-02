@@ -5,6 +5,7 @@ export interface SolveRequest {
   conclusion: string
   heuristic?: Heuristic
   trace?: boolean
+  show_cnf?: boolean
 }
 
 export interface SolveStatistics {
@@ -34,6 +35,12 @@ export interface TraceEvent {
   satisfiable: boolean | null
 }
 
+export interface CNFEncoding {
+  clauses: number[][]
+  variables: Record<string, string>
+  auxiliary_definitions: Record<string, string>
+}
+
 export interface SolveResponse {
   status: 'SAT' | 'UNSAT'
   entails: boolean
@@ -42,6 +49,7 @@ export interface SolveResponse {
   trace: TraceEvent[] | null
   trace_variables: Record<string, string> | null
   trace_truncated: boolean
+  cnf?: CNFEncoding | null
 }
 
 export async function solveProblem(problem: SolveRequest): Promise<SolveResponse> {

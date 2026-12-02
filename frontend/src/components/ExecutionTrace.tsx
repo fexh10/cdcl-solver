@@ -1,9 +1,8 @@
 import { ChevronRight } from 'lucide-react'
 import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 
-import type { SolveResponse, TraceEvent } from '../api'
-
-type TraceVariables = SolveResponse['trace_variables']
+import type { TraceEvent } from '../api'
+import { Clause, Literal, type LiteralLabels } from './Literals'
 
 interface TraceGroup {
   level: number
@@ -25,58 +24,45 @@ function groupByLevel(events: readonly TraceEvent[]): TraceGroup[] {
   return groups
 }
 
-function variableName(id: number, variables: TraceVariables): string {
-  return variables?.[id] ?? String(id)
-}
-
-function formatAssignment(literal: number | null, variables: TraceVariables): string {
-  if (literal === null) return ''
-  return `${variableName(Math.abs(literal), variables)} = ${literal > 0 ? 'True' : 'False'}`
-}
-
-function formatLiteral(literal: number, variables: TraceVariables): string {
-  const name = variableName(Math.abs(literal), variables)
-  return literal < 0 ? `¬${name}` : name
-}
-
-function formatClause(clause: readonly number[], variables: TraceVariables): string {
-  return `{${clause.map((literal) => formatLiteral(literal, variables)).join(', ')}}`
+function renderAssignment(literal: number | null, labels: LiteralLabels): ReactNode {
+  if (literal === null) return null
+  return <><Literal literal={Math.abs(literal)} labels={labels} />{' = '}{literal > 0 ? 'True' : 'False'}</>
 }
 
 function describeEvent(
   event: TraceEvent,
-  variables: TraceVariables,
-): { label: ReactNode; detail?: string; color?: string } | null {
+  labels: LiteralLabels,
+): { label: ReactNode; detail?: ReactNode; color?: string } | null {
   switch (event.kind) {
     case 'initial_propagation':
       return { label: 'Initial unit propagation' }
     case 'decision':
-      return { label: 'Decide', detail: formatAssignment(event.literal, variables) }
+      return { label: 'Decide', detail: renderAssignment(event.literal, labels) }
     case 'propagation':
     case 'asserting':
       return {
         label: event.kind === 'propagation' ? 'Propagate' : 'Assert',
-        detail: `${formatAssignment(event.literal, variables)} from ${formatClause(event.clause, variables)}`,
+        detail: <>{renderAssignment(event.literal, labels)}{' from '}<Clause literals={event.clause} labels={labels} /></>,
       }
     case 'conflict':
       return {
         label: 'Conflict',
-        detail: formatClause(event.clause, variables),
+        detail: <Clause literals={event.clause} labels={labels} />,
         color: 'text-countermodel',
       }
     case 'resolution':
       return {
         label: event.pivot === null ? 'Resolve' : (
-          <>Resolve on <span className="font-mono">{variableName(event.pivot, variables)}</span></>
+          <>Resolve on <span className="font-mono"><Literal literal={event.pivot} labels={labels} /></span></>
         ),
-        detail: formatClause(event.clause, variables),
+        detail: <Clause literals={event.clause} labels={labels} />,
       }
     case 'first_uip':
-      return { label: 'First-UIP', detail: formatAssignment(event.literal, variables) }
+      return { label: 'First-UIP', detail: renderAssignment(event.literal, labels) }
     case 'learned_clause':
       return {
         label: 'Learned clause',
-        detail: formatClause(event.clause, variables),
+        detail: <Clause literals={event.clause} labels={labels} />,
         color: 'text-entailed',
       }
     case 'backjump':
@@ -99,11 +85,11 @@ interface DecisionLevelProps {
   group: TraceGroup
   index: number
   open: boolean
-  variables: TraceVariables
+  labels: LiteralLabels
   toggle: (index: number) => void
 }
 
-const DecisionLevel = memo(function DecisionLevel({ group, index, open, variables, toggle }: DecisionLevelProps) {
+const DecisionLevel = memo(function DecisionLevel({ group, index, open, labels, toggle }: DecisionLevelProps) {
   const panelId = `trace-level-${index}`
 
   return (
@@ -126,7 +112,7 @@ const DecisionLevel = memo(function DecisionLevel({ group, index, open, variable
           group.events.length > 0 ? (
             <ol className="space-y-2 pb-3 pl-7 text-xs sm:space-y-1">
               {group.events.map((event, eventIndex) => {
-                const row = describeEvent(event, variables)
+                const row = describeEvent(event, labels)
                 return row && (
                   <li
                     key={eventIndex}
@@ -151,13 +137,13 @@ const DecisionLevel = memo(function DecisionLevel({ group, index, open, variable
 
 interface ExecutionTraceProps {
   events: readonly TraceEvent[]
-  variables: TraceVariables
+  labels: LiteralLabels
   truncated: boolean
 }
 
 const controlClass = 'min-h-8 cursor-pointer rounded-control border border-divider px-2.5 text-xs font-medium text-muted hover:bg-surface hover:text-ink'
 
-export default function ExecutionTrace({ events, variables, truncated }: ExecutionTraceProps) {
+export default function ExecutionTrace({ events, labels, truncated }: ExecutionTraceProps) {
   const groups = useMemo(() => groupByLevel(events), [events])
   const [collapsed, setCollapsed] = useState<Set<number>>(() => new Set())
   const toggle = useCallback((index: number) => {
@@ -197,7 +183,7 @@ export default function ExecutionTrace({ events, variables, truncated }: Executi
               key={index}
               group={group}
               index={index}
-              variables={variables}
+              labels={labels}
               open={!collapsed.has(index)}
               toggle={toggle}
             />

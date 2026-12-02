@@ -82,6 +82,7 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
       conclusion,
       heuristic: fields.get('heuristic') === 'first' ? 'first' : 'vsids',
       trace: fields.has('trace') || undefined,
+      show_cnf: fields.has('show_cnf') || undefined,
     })
   }
 
@@ -162,9 +163,9 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
         </div>
 
         <div className="flex flex-col gap-4 border-t border-divider pt-4 min-[440px]:flex-row min-[440px]:items-end min-[440px]:justify-between">
-          <div className="min-w-0 min-[440px]:w-52">
+          <div className="min-w-0 min-[440px]:w-80">
             <label htmlFor="heuristic" className="mb-2 block font-medium">Branching heuristic</label>
-            <div className="relative">
+            <div className="relative min-[440px]:max-w-52">
               <select
                 id="heuristic"
                 name="heuristic"
@@ -176,10 +177,16 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
               </select>
               <ChevronDown aria-hidden="true" size={15} className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted" />
             </div>
-            <label className="mt-3 inline-flex min-h-6 cursor-pointer items-center gap-2 text-muted hover:text-ink">
-              <input type="checkbox" name="trace" className="size-4 shrink-0 cursor-pointer accent-action" />
-              Execution trace
-            </label>
+            <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
+              <label className="inline-flex min-h-6 cursor-pointer items-center gap-2 text-muted hover:text-ink">
+                <input type="checkbox" name="trace" className="size-4 shrink-0 cursor-pointer accent-action" />
+                Execution trace
+              </label>
+              <label className="inline-flex min-h-6 cursor-pointer items-center gap-2 text-muted hover:text-ink">
+                <input type="checkbox" name="show_cnf" className="size-4 shrink-0 cursor-pointer accent-action" />
+                Show CNF encoding
+              </label>
+            </div>
           </div>
           <button
             type="submit"

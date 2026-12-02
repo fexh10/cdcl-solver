@@ -1,11 +1,11 @@
-import type { SolveResponse } from '../api'
+import type { SolveRequest, SolveResponse } from '../api'
 import Counterexample from './Counterexample'
 import Statistics from './Statistics'
 
 export type SolveState =
   | { phase: 'idle' }
   | { phase: 'solving' }
-  | { phase: 'success'; result: SolveResponse; conclusion: string }
+  | { phase: 'success'; result: SolveResponse; problem: SolveRequest }
   | { phase: 'error'; message: string }
 
 export default function ResultPanel({ state }: { state: SolveState }) {
@@ -31,7 +31,7 @@ export default function ResultPanel({ state }: { state: SolveState }) {
               {state.result.status}
             </p>
             <p className="mt-2 font-mono text-xl wrap-anywhere whitespace-pre-wrap sm:text-2xl">
-              {`Γ ${state.result.entails ? '⊨' : '⊭'} ${state.conclusion}`}
+              {`Γ ${state.result.entails ? '⊨' : '⊭'} ${state.problem.conclusion}`}
             </p>
             <p className="mt-2 text-muted">
               {state.result.entails
