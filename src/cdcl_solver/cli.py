@@ -13,6 +13,14 @@ from cdcl_solver.solver.heuristics import (
 
 
 def main(argv: list[str] | None = None) -> int:
+    """Run the CLI and handle an interruption from the user."""
+    try:
+        return _run(argv)
+    except KeyboardInterrupt:
+        return 130
+
+
+def _run(argv: list[str] | None) -> int:
     """Solve the encoded problem and report whether the conclusion follows."""
     parser = build_parser()
     args = parser.parse_args(argv)
