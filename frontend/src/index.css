@@ -1,5 +1,13 @@
 @import "tailwindcss";
 
+.logic-math .katex {
+  font-size: 1.08em;
+}
+
+.logic-display .katex-display {
+  margin: 0.25em 0;
+}
+
 @theme {
   --color-page: #0d1421;
   --color-field: #111d2e;

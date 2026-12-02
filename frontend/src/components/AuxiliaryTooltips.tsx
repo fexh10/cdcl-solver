@@ -1,7 +1,9 @@
 import { useId, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
 
 import type { CNFEncoding } from '../api'
+import { formulaToLatex, variableToLatex } from '../math'
 import { parenthesizeBinaryFormula } from './Literals'
+import MathExpression from './MathExpression'
 
 function auxiliaryButton(target: EventTarget | null) {
   return target instanceof Element ? target.closest<HTMLButtonElement>('[data-auxiliary-id]') : null
@@ -75,6 +77,7 @@ export default function AuxiliaryTooltips({
       onPointerOut={(event) => {
         const button = auxiliaryButton(event.target)
         if (!button || event.pointerType === 'touch' || button === document.activeElement) return
+        if (auxiliaryButton(event.relatedTarget) === button) return
         if (event.relatedTarget instanceof Node && tooltip.current?.contains(event.relatedTarget)) return
         setAnchor((current) => current === button ? null : current)
       }}
@@ -100,9 +103,9 @@ export default function AuxiliaryTooltips({
           onPointerLeave={(event) => {
             if (anchor !== document.activeElement && auxiliaryButton(event.relatedTarget) !== anchor) setAnchor(null)
           }}
-          className="fixed top-0 left-0 z-20 max-h-[50vh] w-max max-w-[min(22rem,calc(100vw_-_1rem))] overflow-auto rounded-control border border-divider bg-surface px-2.5 py-1.5 font-mono text-xs wrap-anywhere text-ink shadow-md"
+          className="fixed top-0 left-0 z-20 max-h-[50vh] w-max max-w-[min(22rem,calc(100vw_-_1rem))] overflow-auto rounded-control border border-divider bg-surface px-2.5 py-1.5 text-xs text-ink shadow-md"
         >
-          {encoding.variables[id] ?? id} ↔ {parenthesizeBinaryFormula(definition)}
+          <MathExpression latex={`${variableToLatex(encoding.variables[id] ?? id)} \\leftrightarrow ${formulaToLatex(parenthesizeBinaryFormula(definition))}`} />
         </div>
       )}
     </div>

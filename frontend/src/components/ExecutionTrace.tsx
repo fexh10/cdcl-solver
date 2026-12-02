@@ -2,7 +2,9 @@ import { ChevronRight } from 'lucide-react'
 import { memo, useCallback, useMemo, useState, type ReactNode } from 'react'
 
 import type { TraceEvent } from '../api'
-import { Clause, Literal, type LiteralLabels } from './Literals'
+import { formulaToLatex } from '../math'
+import { Assignment, Clause, Literal, type LiteralLabels } from './Literals'
+import MathExpression from './MathExpression'
 
 interface TraceGroup {
   level: number
@@ -24,11 +26,6 @@ function groupByLevel(events: readonly TraceEvent[]): TraceGroup[] {
   return groups
 }
 
-function renderAssignment(literal: number | null, labels: LiteralLabels): ReactNode {
-  if (literal === null) return null
-  return <><Literal literal={Math.abs(literal)} labels={labels} />{' = '}{literal > 0 ? 'True' : 'False'}</>
-}
-
 function describeEvent(
   event: TraceEvent,
   labels: LiteralLabels,
@@ -37,12 +34,12 @@ function describeEvent(
     case 'initial_propagation':
       return { label: 'Initial unit propagation' }
     case 'decision':
-      return { label: 'Decide', detail: renderAssignment(event.literal, labels) }
+      return { label: 'Decide', detail: <Assignment literal={event.literal} labels={labels} /> }
     case 'propagation':
     case 'asserting':
       return {
         label: event.kind === 'propagation' ? 'Propagate' : 'Assert',
-        detail: <>{renderAssignment(event.literal, labels)}{' from '}<Clause literals={event.clause} labels={labels} /></>,
+        detail: <><Assignment literal={event.literal} labels={labels} />{' from '}<Clause literals={event.clause} labels={labels} /></>,
       }
     case 'conflict':
       return {
@@ -53,12 +50,12 @@ function describeEvent(
     case 'resolution':
       return {
         label: event.pivot === null ? 'Resolve' : (
-          <>Resolve on <span className="font-mono"><Literal literal={event.pivot} labels={labels} /></span></>
+          <>Resolve on <Literal literal={event.pivot} labels={labels} /></>
         ),
         detail: <Clause literals={event.clause} labels={labels} />,
       }
     case 'first_uip':
-      return { label: 'First-UIP', detail: renderAssignment(event.literal, labels) }
+      return { label: 'First-UIP', detail: <Assignment literal={event.literal} labels={labels} /> }
     case 'learned_clause':
       return {
         label: 'Learned clause',
@@ -68,7 +65,9 @@ function describeEvent(
     case 'backjump':
       return {
         label: 'Backjump',
-        detail: event.target_level === null ? undefined : `Level ${event.level} → ${event.target_level}`,
+        detail: event.target_level === null ? undefined : (
+          <>Level <MathExpression latex={formulaToLatex(`${event.level} → ${event.target_level}`)} /></>
+        ),
         color: 'text-focus',
       }
     case 'outcome':
@@ -118,10 +117,10 @@ const DecisionLevel = memo(function DecisionLevel({ group, index, open, labels, 
                     key={eventIndex}
                     className="grid gap-y-0.5 sm:grid-cols-[minmax(0,10rem)_minmax(0,1fr)] sm:gap-x-4"
                   >
-                    <span className={`font-medium wrap-anywhere ${row.color ?? 'text-muted'}`}>
+                    <span className={`-my-1 min-w-0 overflow-x-auto py-1 font-medium wrap-anywhere ${row.color ?? 'text-muted'}`}>
                       {row.label}
                     </span>
-                    {row.detail && <span className="font-mono wrap-anywhere">{row.detail}</span>}
+                    {row.detail && <span className="-my-1 min-w-0 overflow-x-auto py-1 wrap-anywhere">{row.detail}</span>}
                   </li>
                 )
               })}

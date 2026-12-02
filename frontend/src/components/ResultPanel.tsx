@@ -1,5 +1,7 @@
 import type { SolveRequest, SolveResponse } from '../api'
+import { formulaToLatex } from '../math'
 import Counterexample from './Counterexample'
+import MathExpression from './MathExpression'
 import Statistics from './Statistics'
 
 export type SolveState =
@@ -26,12 +28,12 @@ export default function ResultPanel({ state }: { state: SolveState }) {
         )}
         {state.phase === 'success' && (
           <>
-            <p className={`flex items-center gap-2 font-mono text-xs font-semibold ${state.result.status === 'UNSAT' ? 'text-entailed' : 'text-countermodel'}`}>
+            <p className={`flex items-center gap-2 text-xs font-semibold ${state.result.status === 'UNSAT' ? 'text-entailed' : 'text-countermodel'}`}>
               <span aria-hidden="true" className="size-1.5 rounded-full bg-current" />
               {state.result.status}
             </p>
-            <p className="mt-2 font-mono text-xl wrap-anywhere whitespace-pre-wrap sm:text-2xl">
-              {`Γ ${state.result.entails ? '⊨' : '⊭'} ${state.problem.conclusion}`}
+            <p className="mt-2 overflow-x-auto text-xl sm:text-2xl">
+              <MathExpression latex={formulaToLatex(`Γ ${state.result.entails ? '⊨' : '⊭'} ${state.problem.conclusion}`)} />
             </p>
             <p className="mt-2 text-muted">
               {state.result.entails

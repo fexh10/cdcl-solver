@@ -2,23 +2,14 @@ import { ChevronRight } from 'lucide-react'
 import { Fragment, useState } from 'react'
 
 import type { CNFEncoding, SolveRequest } from '../api'
+import { formulaToLatex, unicodeFormula } from '../math'
 import { Clause, Literal, parenthesizeBinaryFormula } from './Literals'
-
-const unicodeTokens: Record<string, string> = {
-  '!': '¬', '&': '∧', '|': '∨', '->': '→', '<->': '↔',
-  True: '⊤', top: '⊤', False: '⊥', bot: '⊥',
-}
-
-function displayFormula(formula: string): string {
-  return formula.trim().replace(/[A-Za-z][A-Za-z0-9_]*|<->|->|[!&|]/g, (token) => (
-    Object.hasOwn(unicodeTokens, token) ? unicodeTokens[token] : token
-  ))
-}
+import MathExpression from './MathExpression'
 
 function formatReduction({ gamma, conclusion }: SolveRequest) {
-  const premises = gamma.map(displayFormula)
+  const premises = gamma.map(unicodeFormula)
   const premiseSet = premises.length === 0 ? '∅' : `{${premises.join(', ')}}`
-  const negation = `¬${parenthesizeBinaryFormula(displayFormula(conclusion))}`
+  const negation = `¬${parenthesizeBinaryFormula(unicodeFormula(conclusion))}`
 
   return {
     notation: `Γ ∪ {¬A} = ${premiseSet} ∪ {${negation}}`,
@@ -54,12 +45,12 @@ export default function CnfPanel({ encoding, problem }: { encoding: CNFEncoding;
           <div className="mt-4 space-y-4">
             <section aria-labelledby="sat-reduction-title">
               <h3 id="sat-reduction-title" className="font-semibold">SAT reduction</h3>
-              <p className="mt-2 font-mono wrap-anywhere whitespace-pre-wrap">{reduction.notation}</p>
+              <p className="mt-2 overflow-x-auto"><MathExpression latex={formulaToLatex(reduction.notation)} /></p>
             </section>
 
             <section aria-labelledby="propositional-formula-title" className="border-t border-divider pt-3">
               <h3 id="propositional-formula-title" className="font-semibold">Propositional formula</h3>
-              <p className="mt-2 font-mono wrap-anywhere whitespace-pre-wrap">{reduction.conjunction}</p>
+              <p className="mt-2 overflow-x-auto"><MathExpression latex={formulaToLatex(reduction.conjunction)} /></p>
             </section>
 
             <section aria-labelledby="auxiliary-variables-title" className="border-t border-divider pt-3">
@@ -77,13 +68,17 @@ export default function CnfPanel({ encoding, problem }: { encoding: CNFEncoding;
                       <th scope="col" className="py-1.5 font-medium">Definition</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-divider font-mono">
+                  <tbody className="divide-y divide-divider">
                     {definitions.map(([id, formula]) => (
                       <tr key={id}>
                         <th scope="row" className="py-1.5 pr-3 align-top font-normal">
                           <Literal literal={Number(id)} labels={labels} />
                         </th>
-                        <td className="py-1.5 wrap-anywhere">↔ {parenthesizeBinaryFormula(formula)}</td>
+                        <td className="py-1.5">
+                          <div className="overflow-x-auto">
+                            <MathExpression latex={formulaToLatex(`↔ ${parenthesizeBinaryFormula(formula)}`)} />
+                          </div>
+                        </td>
                       </tr>
                     ))}
                   </tbody>
@@ -98,12 +93,12 @@ export default function CnfPanel({ encoding, problem }: { encoding: CNFEncoding;
                   {encoding.clauses.length.toLocaleString('en')} {encoding.clauses.length === 1 ? 'clause' : 'clauses'}
                 </p>
               </div>
-              <p className="mt-2 font-mono wrap-anywhere">
-                {encoding.clauses.length === 0 ? '⊤' : encoding.clauses.map((clause, index) => (
+              <p className="mt-2 overflow-x-auto">
+                {encoding.clauses.length === 0 ? <MathExpression latex="\top" /> : encoding.clauses.map((clause, index) => (
                   <Fragment key={index}>
                     {index > 0 && ' '}
                     <span className="inline-block max-w-full align-top">
-                      {index > 0 && '∧ '}
+                      {index > 0 && <MathExpression latex="\land\:" />}
                       <Clause literals={clause} labels={labels} />
                     </span>
                   </Fragment>

@@ -1,6 +1,8 @@
-import { Fragment } from 'react'
+import type { ReactNode } from 'react'
 
 import type { CNFEncoding, SolveResponse } from '../api'
+import { variableToLatex } from '../math'
+import MathExpression from './MathExpression'
 
 export interface LiteralLabels {
   variables: SolveResponse['trace_variables']
@@ -17,37 +19,61 @@ export function parenthesizeBinaryFormula(formula: string): string {
   return formula
 }
 
-export function Literal({ literal, labels }: { literal: number; labels: LiteralLabels }) {
+function literalToLatex(literal: number, labels: LiteralLabels): string {
   const id = Math.abs(literal)
-  const name = labels.variables?.[id] ?? String(id)
-  const text = literal < 0 ? `¬${name}` : name
+  const name = variableToLatex(labels.variables?.[id] ?? String(id))
+  return literal < 0 ? `\\neg ${name}` : name
+}
 
-  if (labels.auxiliaryDefinitions?.[id] === undefined) return text
+function hasDefinition(literal: number, labels: LiteralLabels): boolean {
+  return labels.auxiliaryDefinitions?.[Math.abs(literal)] !== undefined
+}
+
+export function Literal({ literal, labels }: { literal: number; labels: LiteralLabels }) {
+  const math = <MathExpression latex={literalToLatex(literal, labels)} />
+  if (!hasDefinition(literal, labels)) return math
 
   return (
     <button
       type="button"
-      data-auxiliary-id={id}
+      data-auxiliary-id={Math.abs(literal)}
       className="inline cursor-help text-focus underline decoration-dotted underline-offset-2 hover:decoration-solid"
     >
-      {text}
+      {math}
     </button>
   )
 }
 
-export function Clause({ literals, labels }: { literals: readonly number[]; labels: LiteralLabels }) {
-  if (literals.length === 0) return '⊥'
+export function Assignment({ literal, labels }: { literal: number | null; labels: LiteralLabels }) {
+  if (literal === null) return null
+  const id = Math.abs(literal)
+  const truth = literal > 0 ? '\\mathrm{True}' : '\\mathrm{False}'
+  if (!hasDefinition(id, labels)) {
+    return <MathExpression latex={`${literalToLatex(id, labels)} = ${truth}`} />
+  }
+  return <><Literal literal={id} labels={labels} /><MathExpression latex={`\\;= ${truth}`} /></>
+}
 
-  return (
-    <>
-      {'('}
-      {literals.map((literal, index) => (
-        <Fragment key={index}>
-          {index > 0 && ' ∨ '}
-          <Literal literal={literal} labels={labels} />
-        </Fragment>
-      ))}
-      {')'}
-    </>
-  )
+export function Clause({ literals, labels }: { literals: readonly number[]; labels: LiteralLabels }) {
+  if (literals.length === 0) return <MathExpression latex="\bot" />
+  if (!literals.some((literal) => hasDefinition(literal, labels))) {
+    return <MathExpression latex={`(${literals.map((literal) => literalToLatex(literal, labels)).join(' \\lor ')})`} />
+  }
+
+  // Keep the surrounding math together and split only at inspectable literals.
+  const parts: ReactNode[] = []
+  let run = '('
+  for (const [index, literal] of literals.entries()) {
+    if (index > 0) run += '\\:\\mathord{\\lor}\\:\\allowbreak '
+    if (hasDefinition(literal, labels)) {
+      parts.push(<MathExpression key={`before-${index}`} latex={run} />)
+      if (index > 0) parts.push(<wbr key={`break-${index}`} />)
+      parts.push(<Literal key={index} literal={literal} labels={labels} />)
+      run = ''
+    } else {
+      run += literalToLatex(literal, labels)
+    }
+  }
+  parts.push(<MathExpression key="end" latex={`${run})`} />)
+  return parts
 }

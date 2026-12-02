@@ -1,3 +1,6 @@
+import { formulaToLatex } from '../math'
+import MathExpression from './MathExpression'
+
 const symbols = [
   ['¬', 'negation'],
   ['∧', 'conjunction'],
@@ -30,9 +33,9 @@ export default function SymbolToolbar({ onInsert }: { onInsert: (symbol: string)
             aria-label={`Insert ${name}`}
             title={`Insert ${name}`}
             onClick={() => onInsert(symbol)}
-            className="h-9 cursor-pointer rounded-control border border-divider bg-surface font-mono text-base leading-none hover:border-muted hover:bg-field"
+            className="h-9 cursor-pointer rounded-control border border-divider bg-surface text-base leading-none hover:border-muted hover:bg-field"
           >
-            {symbol}
+            <MathExpression latex={formulaToLatex(symbol)} />
           </button>
         ))}
       </div>
