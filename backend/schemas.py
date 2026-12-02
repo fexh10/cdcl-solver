@@ -12,12 +12,19 @@ class SolveRequest(BaseModel):
     conclusion: str = Field(min_length=1)
     heuristic: Literal["first", "vsids"] = "vsids"
     trace: bool = Field(default=False, strict=True)
+    show_cnf: bool = Field(default=False, strict=True)
 
 
 class SolveStatistics(BaseModel):
     decisions: int
     conflicts: int
     learned_clauses: int
+
+
+class CNFEncoding(BaseModel):
+    clauses: list[list[int]]
+    variables: dict[int, str]
+    auxiliary_definitions: dict[int, str]
 
 
 class SolveResponse(BaseModel):
@@ -30,3 +37,4 @@ class SolveResponse(BaseModel):
         description="Trace variable labels keyed by positive variable ID."
     )
     trace_truncated: bool
+    cnf: CNFEncoding | None = None

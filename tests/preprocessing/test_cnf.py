@@ -85,6 +85,21 @@ def test_tseitin_reuses_constant_auxiliaries_across_aliases() -> None:
     assert encoder.encode(parse_formula("(True & True) | (False & False)")) == formula_id
 
 
+def test_tseitin_exposes_read_only_ids_for_auxiliary_formulas() -> None:
+    encoder = TseitinEncoder()
+    formula = parse_formula("p & ⊤")
+    formula_id = encoder.encode(formula)
+    constant = Constant(True)
+    constant_id = encoder.encode(constant)
+
+    subformula_ids = encoder.subformula_ids
+
+    assert subformula_ids == {constant: constant_id, formula: formula_id}
+    with pytest.raises(TypeError):
+        subformula_ids[formula] = constant_id
+    assert encoder.encode(formula) == formula_id
+
+
 @pytest.mark.parametrize(
     ("operator", "expected_clauses"),
     [

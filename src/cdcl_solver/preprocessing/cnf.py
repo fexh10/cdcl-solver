@@ -1,5 +1,8 @@
 """Tseitin encoding of propositional formulas as integer CNF clauses."""
 
+from collections.abc import Mapping
+from types import MappingProxyType
+
 from cdcl_solver.preprocessing.ast import (
     And,
     Constant,
@@ -30,6 +33,11 @@ class TseitinEncoder:
         self.auxiliary_ids: set[int] = set()
         self._subformula_ids: dict[Formula, int] = {}
         self._next_id = 1
+
+    @property
+    def subformula_ids(self) -> Mapping[Formula, int]:
+        """Return a read-only view of the auxiliary IDs assigned to subformulas."""
+        return MappingProxyType(self._subformula_ids)
 
     def encode(self, formula: Formula) -> int:
         """Return the positive literal equivalent to ``formula``."""

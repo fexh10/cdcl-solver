@@ -4,7 +4,8 @@ from os import getenv
 
 from fastapi import FastAPI, HTTPException, status
 
-from backend.schemas import SolveRequest, SolveResponse, SolveStatistics
+from backend.schemas import CNFEncoding, SolveRequest, SolveResponse, SolveStatistics
+from cdcl_solver.preprocessing.formatting import format_formula
 from cdcl_solver.preprocessing.reduction import encode_entailment
 from cdcl_solver.problem import parse_entailment_problem
 from cdcl_solver.solver.cdcl import CDCLSolver
@@ -32,9 +33,21 @@ def solve(request: SolveRequest) -> SolveResponse:
     num_variables = len(encoder.variable_to_id) + len(encoder.auxiliary_ids)
     heuristic = FirstUnassignedHeuristic() if request.heuristic == "first" else None
 
+    cnf = None
+    if request.show_cnf or request.trace:
+        cnf = CNFEncoding(
+            clauses=encoder.clauses,
+            variables=encoder.id_to_variable | {
+                variable: f"τ{variable}" for variable in encoder.auxiliary_ids
+            },
+            auxiliary_definitions={
+                variable: format_formula(formula)
+                for formula, variable in encoder.subformula_ids.items()
+            },
+        )
+
     trace_events: list[TraceEvent] | None = None
     trace_callback: TraceCallback | None = None
-    trace_variables = None
     trace_truncated = False
     if request.trace:
         events: list[TraceEvent] = []
@@ -48,9 +61,6 @@ def solve(request: SolveRequest) -> SolveResponse:
 
         trace_events = events
         trace_callback = collect_trace
-        trace_variables = encoder.id_to_variable | {
-            variable: f"τ{variable}" for variable in encoder.auxiliary_ids
-        }
 
     result = CDCLSolver(
         encoder.clauses, heuristic, num_variables=num_variables, trace=trace_callback
@@ -73,6 +83,7 @@ def solve(request: SolveRequest) -> SolveResponse:
             learned_clauses=result.learned_clauses,
         ),
         trace=trace_events,
-        trace_variables=trace_variables,
+        trace_variables=cnf.variables if request.trace and cnf is not None else None,
         trace_truncated=trace_truncated,
+        cnf=cnf,
     )
