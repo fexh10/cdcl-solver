@@ -54,6 +54,30 @@ def test_tokenize_unicode_operators_as_ascii_tokens_with_source_positions() -> N
     ]
 
 
+def test_tokenize_normalizes_constant_aliases_with_source_positions() -> None:
+    assert tokenize("True | top | ⊤ | False | bot | ⊥") == [
+        Token("CONSTANT", "True", 0),
+        Token("|", "|", 5),
+        Token("CONSTANT", "True", 7),
+        Token("|", "|", 11),
+        Token("CONSTANT", "True", 13),
+        Token("|", "|", 15),
+        Token("CONSTANT", "False", 17),
+        Token("|", "|", 23),
+        Token("CONSTANT", "False", 25),
+        Token("|", "|", 29),
+        Token("CONSTANT", "False", 31),
+    ]
+
+
+@pytest.mark.parametrize(
+    "name",
+    ["TrueValue", "isFalse", "topology", "bottom", "true", "false", "TOP", "BOT"],
+)
+def test_tokenize_preserves_identifiers_that_are_not_reserved_words(name: str) -> None:
+    assert tokenize(name) == [Token("IDENTIFIER", name, 0)]
+
+
 @pytest.mark.parametrize(
     ("source", "character", "position"),
     [

@@ -4,7 +4,16 @@ from unittest.mock import mock_open, patch
 import pytest
 
 from cdcl_solver.cli import main
-from cdcl_solver.preprocessing.ast import And, Formula, Iff, Implies, Not, Or, Variable
+from cdcl_solver.preprocessing.ast import (
+    And,
+    Constant,
+    Formula,
+    Iff,
+    Implies,
+    Not,
+    Or,
+    Variable,
+)
 from cdcl_solver.preprocessing.reduction import encode_entailment
 from cdcl_solver.problem import parse_entailment_problem
 from cdcl_solver.solver.cdcl import CDCLSolver
@@ -12,6 +21,8 @@ from cdcl_solver.solver.cdcl import CDCLSolver
 
 def _evaluate(formula: Formula, assignment: dict[str, bool]) -> bool:
     match formula:
+        case Constant(value):
+            return value
         case Variable(name):
             return assignment[name]
         case Not(operand):
@@ -48,29 +59,61 @@ def test_initial_propagation_pipeline(
 
 
 @pytest.mark.parametrize("heuristic", ["first", "vsids"])
+@pytest.mark.parametrize(
+    ("premises", "conclusion"),
+    [
+        pytest.param(["p -> q", "q -> r", "p"], "r", id="implications"),
+        pytest.param([], "True", id="true-conclusion"),
+        pytest.param(["False"], "⊥", id="false-premise"),
+        pytest.param(["p | bot"], "p & top", id="constants-and-variable"),
+    ],
+)
 def test_main_reports_entailment_for_unsat_cnf(
-    capsys: pytest.CaptureFixture[str], heuristic: str
+    capsys: pytest.CaptureFixture[str],
+    heuristic: str,
+    premises: list[str],
+    conclusion: str,
 ) -> None:
-    content = '{"gamma": ["p -> q", "q -> r", "p"], "conclusion": "r"}'
+    content = json.dumps({"gamma": premises, "conclusion": conclusion})
 
     with patch("builtins.open", mock_open(read_data=content)):
         assert main(["-i", "problem.json", "--heuristic", heuristic]) == 0
 
     captured = capsys.readouterr()
-    assert captured.out.splitlines() == ["Γ ⊨ r", "S: UNSAT"]
+    assert captured.out.splitlines() == [f"Γ ⊨ {conclusion}", "S: UNSAT"]
     assert captured.err == ""
 
 
 @pytest.mark.parametrize("heuristic", ["first", "vsids"])
-def test_main_displays_valid_counterexample_for_nested_formulas(
-    capsys: pytest.CaptureFixture[str], heuristic: str
+@pytest.mark.parametrize(
+    ("premises", "conclusion", "expected_variables"),
+    [
+        pytest.param(
+            [
+                "(ready | backup) & (enabled <-> !blocked)",
+                "(enabled & (ready | backup)) -> (approved | override)",
+                "override -> (ready & !blocked)",
+            ],
+            "approved & (ready | audit)",
+            {"approved", "audit", "backup", "blocked", "enabled", "override", "ready"},
+            id="nested-formulas",
+        ),
+        pytest.param(["top"], "bot", set(), id="constants-only"),
+        pytest.param(
+            ["TrueValue & ⊤", "bottom <-> False"],
+            "bot | bottom",
+            {"TrueValue", "bottom"},
+            id="constants-and-variables",
+        ),
+    ],
+)
+def test_main_displays_valid_counterexample_with_only_original_variables(
+    capsys: pytest.CaptureFixture[str],
+    heuristic: str,
+    premises: list[str],
+    conclusion: str,
+    expected_variables: set[str],
 ) -> None:
-    premises = [
-        "(ready | backup) & (enabled <-> !blocked)",
-        "(enabled & (ready | backup)) -> (approved | override)",
-        "override -> (ready & !blocked)",
-    ]
-    conclusion = "approved & (ready | audit)"
     content = json.dumps({"gamma": premises, "conclusion": conclusion})
 
     with patch("builtins.open", mock_open(read_data=content)):
@@ -87,15 +130,7 @@ def test_main_displays_valid_counterexample_for_nested_formulas(
         assert name not in assignment
         assert value in {"True", "False"}
         assignment[name] = value == "True"
-    assert set(assignment) == {
-        "approved",
-        "audit",
-        "backup",
-        "blocked",
-        "enabled",
-        "override",
-        "ready",
-    }
+    assert set(assignment) == expected_variables
 
     problem = parse_entailment_problem(premises, conclusion)
     for source, formula in zip(premises, problem.premises, strict=True):

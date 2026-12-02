@@ -15,6 +15,11 @@ class Variable(Formula):
 
 
 @dataclass(frozen=True, slots=True)
+class Constant(Formula):
+    value: bool
+
+
+@dataclass(frozen=True, slots=True)
 class Not(Formula):
     operand: Formula
 

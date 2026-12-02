@@ -15,7 +15,15 @@ class LexerError(ValueError):
     """Raised when a formula contains an invalid character."""
 
 
-_IDENTIFIER = re.compile(r"[A-Za-z][A-Za-z0-9_]*")
+_ATOM = re.compile(r"[A-Za-z][A-Za-z0-9_]*|[⊤⊥]")
+_CONSTANTS = {
+    "True": "True",
+    "top": "True",
+    "⊤": "True",
+    "False": "False",
+    "bot": "False",
+    "⊥": "False",
+}
 _SINGLE_CHARACTER_TOKENS = frozenset("!&|()")
 _UNICODE_OPERATORS = {"¬": "!", "∧": "&", "∨": "|", "→": "->", "↔": "<->"}
 
@@ -44,13 +52,16 @@ def tokenize(source: str) -> list[Token]:
             value = character
             width = 1
         else:
-            match = _IDENTIFIER.match(source, position)
+            match = _ATOM.match(source, position)
             if match is None:
                 raise LexerError(
                     f"Invalid character {character!r} at position {position}"
                 )
             value = match.group()
-            tokens.append(Token("IDENTIFIER", value, position))
+            if value in _CONSTANTS:
+                tokens.append(Token("CONSTANT", _CONSTANTS[value], position))
+            else:
+                tokens.append(Token("IDENTIFIER", value, position))
             position = match.end()
             continue
 

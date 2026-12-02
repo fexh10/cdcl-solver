@@ -1,6 +1,15 @@
 """Parse propositional formulas into syntax trees."""
 
-from cdcl_solver.preprocessing.ast import And, Formula, Iff, Implies, Not, Or, Variable
+from cdcl_solver.preprocessing.ast import (
+    And,
+    Constant,
+    Formula,
+    Iff,
+    Implies,
+    Not,
+    Or,
+    Variable,
+)
 from cdcl_solver.preprocessing.lexer import Token, tokenize
 
 
@@ -66,8 +75,10 @@ class _Parser:
 
     def _parse_atom(self) -> Formula:
         token = self._current()
-        if token is not None and token.kind == "IDENTIFIER":
+        if token is not None and token.kind in {"IDENTIFIER", "CONSTANT"}:
             self._index += 1
+            if token.kind == "CONSTANT":
+                return Constant(token.value == "True")
             return Variable(token.value)
 
         if self._accept("("):
@@ -81,7 +92,8 @@ class _Parser:
         position = token.position if token is not None else self._source_length
         found = repr(token.value) if token is not None else "end of input"
         raise ParseError(
-            f"Expected a variable, '!', or '(' at position {position}; found {found}"
+            f"Expected a variable, a constant, '!', or '(' at position {position}; "
+            f"found {found}"
         )
 
 

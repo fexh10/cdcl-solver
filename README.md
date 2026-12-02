@@ -59,17 +59,19 @@ Each formula must be provided as a string. An empty `gamma` array is also suppor
 
 ### Formula Syntax
 
-The following logical operators are supported in both ASCII and Unicode notation:
+Logical operators and truth constants have interchangeable ASCII and Unicode forms.
 
-| Operator | ASCII | Unicode |
+| Meaning | ASCII | Unicode |
 | --- | --- | --- |
 | Negation | `!` | `¬` |
 | Conjunction | `&` | `∧` |
 | Disjunction | `\|` | `∨` |
 | Implication | `->` | `→` |
 | Biconditional | `<->` | `↔` |
+| Always true | `True`, `top` | `⊤` |
+| Always false | `False`, `bot` | `⊥` |
 
-ASCII and Unicode operators can be mixed within the same formula.
+ASCII and Unicode forms can be mixed within the same formula. Textual truth constants are case-sensitive.
 
 Operator precedence, from highest to lowest, is: negation, conjunction, disjunction, implication, and biconditional. Parentheses can be used to explicitly group expressions.
 

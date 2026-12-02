@@ -5,9 +5,10 @@ from collections import Counter
 import pytest
 
 from cdcl_solver.preprocessing.ast import (
-    And, Iff, Implies, Not, Or, Variable,
+    And, Constant, Iff, Implies, Not, Or, Variable,
 )
 from cdcl_solver.preprocessing.cnf import TseitinEncoder
+from cdcl_solver.preprocessing.parser import parse_formula
 
 
 p, q = Variable("p"), Variable("q")
@@ -52,6 +53,37 @@ def test_tseitin_semantics(formula, expected):
         }
 
         assert has_satisfying_extension(encoder, original_values) == result
+
+
+@pytest.mark.parametrize(("value", "sign"), [(True, 1), (False, -1)])
+def test_tseitin_encodes_constant_with_a_unit_clause(value: bool, sign: int) -> None:
+    encoder = TseitinEncoder()
+
+    constant_id = encoder.encode(Constant(value))
+
+    assert constant_id > 0
+    assert encoder.clauses == [[sign * constant_id]]
+    assert encoder.auxiliary_ids == {constant_id}
+    assert encoder.variable_to_id == {}
+    assert encoder.id_to_variable == {}
+
+
+def test_tseitin_reuses_constant_auxiliaries_across_aliases() -> None:
+    encoder = TseitinEncoder()
+    true_id = encoder.encode(Constant(True))
+    false_id = encoder.encode(Constant(False))
+    formula_id = encoder.encode(parse_formula("(top & ⊤) | (bot & ⊥)"))
+
+    assert true_id != false_id
+    assert len(encoder.auxiliary_ids) == 5
+    assert [clause for clause in encoder.clauses if len(clause) == 1] == [
+        [true_id],
+        [-false_id],
+    ]
+    assert encoder.encode(Constant(True)) == true_id
+    assert encoder.encode(Constant(False)) == false_id
+    assert encoder.encode(parse_formula("(True & True) | (False & False)")) == formula_id
+
 
 @pytest.mark.parametrize(
     ("operator", "expected_clauses"),

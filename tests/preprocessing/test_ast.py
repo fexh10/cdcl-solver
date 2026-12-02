@@ -4,6 +4,7 @@ import pytest
 
 from cdcl_solver.preprocessing.ast import (
     And,
+    Constant,
     Formula,
     Iff,
     Implies,
@@ -11,6 +12,15 @@ from cdcl_solver.preprocessing.ast import (
     Or,
     Variable,
 )
+
+
+def test_constants_are_formula_nodes_with_distinct_truth_values() -> None:
+    constant = Constant(True)
+
+    assert isinstance(constant, Formula)
+    assert constant.value is True
+    assert constant == Constant(True)
+    assert constant != Constant(False)
 
 
 def test_variable_and_negation_are_formula_nodes() -> None:
@@ -65,6 +75,7 @@ def test_binary_node_repr(node: Formula, expected: str) -> None:
 @pytest.mark.parametrize(
     ("node", "field", "replacement"),
     [
+        (Constant(True), "value", False),
         (Variable("p"), "name", "q"),
         (Not(Variable("p")), "operand", Variable("q")),
         (And(Variable("p"), Variable("q")), "left", Variable("r")),

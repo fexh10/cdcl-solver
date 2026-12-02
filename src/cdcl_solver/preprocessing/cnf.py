@@ -1,6 +1,15 @@
 """Tseitin encoding of propositional formulas as integer CNF clauses."""
 
-from cdcl_solver.preprocessing.ast import And, Formula, Iff, Implies, Not, Or, Variable
+from cdcl_solver.preprocessing.ast import (
+    And,
+    Constant,
+    Formula,
+    Iff,
+    Implies,
+    Not,
+    Or,
+    Variable,
+)
 
 
 class TseitinEncoder:
@@ -10,7 +19,7 @@ class TseitinEncoder:
         clauses (list[list[int]]): list of clauses, each containing signed integer literals.
         variable_to_id (dict[str, int]): maps variable names to their IDs.
         id_to_variable (dict[int, str]): maps IDs to variable names.
-        auxiliary_ids (set[int]): set of IDs assigned to non-atomic subformulas.
+        auxiliary_ids (set[int]): set of IDs assigned to constants and compound subformulas.
     IDs are positive and unique across both kinds of variables.
     """
 
@@ -35,7 +44,10 @@ class TseitinEncoder:
         if formula in self._subformula_ids:
             return self._subformula_ids[formula]
 
-        if isinstance(formula, Not):
+        if isinstance(formula, Constant):
+            result = self._new_auxiliary(formula)
+            self.clauses.append([result if formula.value else -result])
+        elif isinstance(formula, Not):
             operand = self.encode(formula.operand)
             result = self._new_auxiliary(formula)
             self.clauses.extend([[-result, -operand], [result, operand]])

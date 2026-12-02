@@ -1,6 +1,15 @@
 import pytest
 
-from cdcl_solver.preprocessing.ast import And, Formula, Iff, Implies, Not, Or, Variable
+from cdcl_solver.preprocessing.ast import (
+    And,
+    Constant,
+    Formula,
+    Iff,
+    Implies,
+    Not,
+    Or,
+    Variable,
+)
 from cdcl_solver.preprocessing.lexer import LexerError
 from cdcl_solver.preprocessing.parser import ParseError, parse_formula
 
@@ -11,6 +20,12 @@ from cdcl_solver.preprocessing.parser import ParseError, parse_formula
         ("p", Variable("p")),
         ("x1", Variable("x1")),
         ("my_var", Variable("my_var")),
+        ("True", Constant(True)),
+        ("top", Constant(True)),
+        ("⊤", Constant(True)),
+        ("False", Constant(False)),
+        ("bot", Constant(False)),
+        ("⊥", Constant(False)),
         ("!p", Not(Variable("p"))),
         ("!!p", Not(Not(Variable("p")))),
         ("p & q", And(Variable("p"), Variable("q"))),
@@ -90,6 +105,13 @@ def test_mixed_operators_preserve_precedence() -> None:
 
     assert parse_formula("¬p & q ∨ r -> s ↔ t") == expected
     assert parse_formula("!p ∧ q | r → s <-> t") == expected
+
+
+def test_constants_in_compound_formulas_preserve_precedence() -> None:
+    assert parse_formula("¬bot & TrueValue ∨ ⊤ -> (topology ↔ bottom)") == Implies(
+        Or(And(Not(Constant(False)), Variable("TrueValue")), Constant(True)),
+        Iff(Variable("topology"), Variable("bottom")),
+    )
 
 
 def test_mixed_implication_is_right_associative() -> None:

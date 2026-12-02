@@ -1,6 +1,6 @@
 # Propositional formula syntax
 
-Formulas use propositional variables, parentheses, and these interchangeable ASCII and Unicode operators:
+Formulas use propositional variables, parentheses, and the ASCII or Unicode forms of these operators and truth constants.
 
 | Meaning | ASCII | Unicode |
 | --- | --- | --- |
@@ -9,6 +9,8 @@ Formulas use propositional variables, parentheses, and these interchangeable ASC
 | Disjunction | `\|` | `∨` |
 | Implication | `->` | `→` |
 | Biconditional | `<->` | `↔` |
+| Always true | `True`, `top` | `⊤` |
+| Always false | `False`, `bot` | `⊥` |
 
 ## Grammar
 
@@ -19,13 +21,18 @@ implication   = disjunction, [ ( "->" | "→" ), implication ] ;
 disjunction   = conjunction, { ( "|" | "∨" ), conjunction } ;
 conjunction   = unary, { ( "&" | "∧" ), unary } ;
 unary         = ( "!" | "¬" ), unary | atom ;
-atom          = identifier | "(", formula, ")" ;
+atom          = identifier | constant | "(", formula, ")" ;
+constant      = "True" | "top" | "⊤" | "False" | "bot" | "⊥" ;
 identifier    = letter, { letter | digit | "_" } ;
 letter        = "A"…"Z" | "a"…"z" ;
 digit         = "0"…"9" ;
 ```
 
 Whitespace is allowed between tokens and does not affect the meaning of a formula. An identifier starts with an ASCII letter, followed by zero or more ASCII letters, digits, or underscores. Examples include `p`, `q`, `r`, `x1`, and `my_var`.
+
+`True`, `top`, `False`, and `bot` are case-sensitive reserved words and match only complete identifiers. For example, `TrueValue`, `topology`, `bottom`, and `true` are valid variables.
+
+Constants are formulas on their own and can appear anywhere a variable can. For example, `top & (p ∨ ⊥)` and `True & (p | False)` are equivalent.
 
 ## Precedence and associativity
 
