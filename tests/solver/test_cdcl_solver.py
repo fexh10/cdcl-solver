@@ -11,6 +11,7 @@ from cdcl_solver.solver.heuristics import (
 )
 from cdcl_solver.solver.propagation import propagate
 from cdcl_solver.solver.state import SolverState
+from cdcl_solver.solver.trace import TraceEvent
 
 
 BRANCHING_UNSAT = [[1, 2], [1, -2], [-1, 2], [-1, -2]]
@@ -54,9 +55,16 @@ def heuristic(request) -> BranchingHeuristic:
     ],
 )
 def test_solve(clauses, expected_satisfiable, heuristic):
+    traced_heuristic = deepcopy(heuristic)
     solver = CDCLSolver(clauses, heuristic)
     result = solver.solve()
+    events: list[TraceEvent] = []
+    traced_result = CDCLSolver(clauses, traced_heuristic, trace=events.append).solve()
 
+    assert traced_result == result
+    assert events[0] == TraceEvent("initial_propagation", 0)
+    assert events[-1].kind == "outcome"
+    assert events[-1].satisfiable is expected_satisfiable
     assert result.satisfiable is expected_satisfiable
     if expected_satisfiable:
         assert result.assignment is not None
@@ -67,6 +75,41 @@ def test_solve(clauses, expected_satisfiable, heuristic):
         )
     else:
         assert result.assignment is None
+
+
+def test_trace_records_conflict_analysis_and_backjump_in_order(heuristic):
+    clauses = [[-1, 2], [-4, 5], [-4, 6], [-2, -5, -6], [4, 3], [7]]
+    events: list[TraceEvent] = []
+    solver = CDCLSolver(clauses, heuristic, trace=events.append)
+
+    result = solver.solve()
+    assert solver.solve() is result
+
+    assert events == [
+        TraceEvent("initial_propagation", 0),
+        TraceEvent("propagation", 0, literal=7, clause=(7,)),
+        TraceEvent("decision_level", 1),
+        TraceEvent("decision", 1, literal=1),
+        TraceEvent("propagation", 1, literal=2, clause=(-1, 2)),
+        TraceEvent("decision_level", 2),
+        TraceEvent("decision", 2, literal=3),
+        TraceEvent("decision_level", 3),
+        TraceEvent("decision", 3, literal=4),
+        TraceEvent("propagation", 3, literal=5, clause=(-4, 5)),
+        TraceEvent("propagation", 3, literal=6, clause=(-4, 6)),
+        TraceEvent("conflict", 3, clause=(-2, -5, -6)),
+        TraceEvent("resolution", 3, clause=(-2, -5, -4), pivot=6),
+        TraceEvent("resolution", 3, clause=(-2, -4), pivot=5),
+        TraceEvent("first_uip", 3, literal=4),
+        TraceEvent("learned_clause", 3, clause=(-2, -4)),
+        TraceEvent("backjump", 3, target_level=1),
+        TraceEvent("asserting", 1, literal=-4, clause=(-2, -4)),
+        TraceEvent("propagation", 1, literal=3, clause=(4, 3)),
+        TraceEvent("decision_level", 2),
+        TraceEvent("decision", 2, literal=5),
+        TraceEvent("propagation", 2, literal=-6, clause=(-2, -5, -6)),
+        TraceEvent("outcome", 2, satisfiable=True),
+    ]
 
 
 def test_solve_learns_clauses_and_updates_vsids():

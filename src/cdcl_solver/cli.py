@@ -1,6 +1,9 @@
 """Solve propositional entailment problems from the command line."""
 
+import sys
+
 from cdcl_solver.arg_parser import build_parser
+from cdcl_solver.cli_trace import format_trace_event
 from cdcl_solver.preprocessing.reduction import encode_entailment
 from cdcl_solver.problem import load_problem as load_problem
 from cdcl_solver.problem import load_problem_with_source
@@ -10,6 +13,7 @@ from cdcl_solver.solver.heuristics import (
     FirstUnassignedHeuristic,
     VSIDSHeuristic,
 )
+from cdcl_solver.solver.trace import TraceEvent
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -39,7 +43,16 @@ def _run(argv: list[str] | None) -> int:
         else:
             heuristic = FirstUnassignedHeuristic()
 
-        solver = CDCLSolver(encoder.clauses, heuristic, num_variables=num_variables)
+        trace = None
+        if args.trace:
+            def write_trace(event: TraceEvent) -> None:
+                print(format_trace_event(event, encoder.id_to_variable), file=sys.stderr)
+
+            trace = write_trace
+
+        solver = CDCLSolver(
+            encoder.clauses, heuristic, num_variables=num_variables, trace=trace
+        )
         result = solver.solve()
     except (ValueError, RuntimeError) as error:
         parser.exit(1, f"{parser.prog}: error: {error}\n")

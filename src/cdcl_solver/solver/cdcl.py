@@ -8,17 +8,23 @@ from cdcl_solver.solver.conflict_analysis import analyze_conflict
 from cdcl_solver.solver.heuristics import BranchingHeuristic, VSIDSHeuristic
 from cdcl_solver.solver.propagation import propagate
 from cdcl_solver.solver.state import SolverState
+from cdcl_solver.solver.trace import TraceCallback, TraceEvent
 
 
 def handle_conflict(
-    state: SolverState, conflict_clause_index: int
+    state: SolverState, conflict_clause_index: int, *, trace: TraceCallback | None = None
 ) -> tuple[list[int], int, int | None]:
     """Handle a positive-level conflict and return the clause, level, and next conflict."""
-    learned_clause, backjump_level = analyze_conflict(state, conflict_clause_index)
+    learned_clause, backjump_level = analyze_conflict(state, conflict_clause_index, trace=trace)
 
     learned_clause_index = len(state.clauses)
     state.clauses.append(learned_clause)
+    source_level = state.decision_level
+    if trace is not None:
+        trace(TraceEvent("learned_clause", source_level, clause=tuple(learned_clause)))
     state.backtrack(backjump_level)
+    if trace is not None:
+        trace(TraceEvent("backjump", source_level, target_level=backjump_level))
 
     unassigned_literals = [literal for literal in learned_clause if state.values[abs(literal)] is None]
     if len(unassigned_literals) != 1 or any( state.values[abs(literal)] == (literal > 0) for literal in learned_clause):
@@ -27,8 +33,17 @@ def handle_conflict(
     asserting_literal = unassigned_literals[0]
     if not state.enqueue(asserting_literal, reason=learned_clause_index):
         raise RuntimeError(f"cannot assign asserting literal {asserting_literal}")
+    if trace is not None:
+        trace(
+            TraceEvent(
+                "asserting",
+                backjump_level,
+                literal=asserting_literal,
+                clause=tuple(learned_clause),
+            )
+        )
 
-    next_conflict = propagate(state)
+    next_conflict = propagate(state, trace=trace)
     return learned_clause, backjump_level, next_conflict
 
 
@@ -44,7 +59,10 @@ class SolveResult:
 
 
 class CDCLSolver:
-    """Solve a CNF with First-UIP clause learning and an injectable heuristic."""
+    """Solve a CNF with First-UIP clause learning and an injectable heuristic.
+
+    The optional trace callback receives events as they occur during the search.
+    """
 
     def __init__(
         self,
@@ -52,11 +70,13 @@ class CDCLSolver:
         heuristic: BranchingHeuristic | None = None,
         *,
         num_variables: int | None = None,
+        trace: TraceCallback | None = None,
     ) -> None:
         self.state = SolverState(clauses, num_variables=num_variables)
         self.heuristic = (
             heuristic if heuristic is not None else VSIDSHeuristic(self.state.num_variables)
         )
+        self._trace = trace
         self._result: SolveResult | None = None
 
     def solve(self) -> SolveResult:
@@ -65,17 +85,26 @@ class CDCLSolver:
             return self._result
 
         state = self.state
+        trace = self._trace
         decisions = conflicts = learned_clauses = 0
         assignment: Mapping[int, bool] | None = None
-        conflict = propagate(state)
+        if trace is not None:
+            trace(TraceEvent("initial_propagation", state.decision_level))
+        conflict = propagate(state, trace=trace)
 
         while True:
             if conflict is not None:
                 conflicts += 1
+                if trace is not None:
+                    trace(
+                        TraceEvent(
+                            "conflict", state.decision_level, clause=tuple(state.clauses[conflict])
+                        )
+                    )
                 if state.decision_level == 0:
                     break
 
-                learned_clause, _, conflict = handle_conflict(state, conflict)
+                learned_clause, _, conflict = handle_conflict(state, conflict, trace=trace)
                 learned_clauses += 1
                 self.heuristic.on_learned_clause(learned_clause)
                 continue
@@ -99,10 +128,14 @@ class CDCLSolver:
                 raise ValueError(f"branching heuristic selected assigned variable {abs(literal)}")
 
             state.new_decision_level()
+            if trace is not None:
+                trace(TraceEvent("decision_level", state.decision_level))
             if not state.enqueue(literal):
                 raise RuntimeError(f"cannot assign decision literal {literal}")
             decisions += 1
-            conflict = propagate(state)
+            if trace is not None:
+                trace(TraceEvent("decision", state.decision_level, literal=literal))
+            conflict = propagate(state, trace=trace)
 
         self._result = SolveResult(
             satisfiable=assignment is not None,
@@ -111,4 +144,8 @@ class CDCLSolver:
             conflicts=conflicts,
             learned_clauses=learned_clauses,
         )
+        if trace is not None:
+            trace(
+                TraceEvent("outcome", state.decision_level, satisfiable=self._result.satisfiable)
+            )
         return self._result

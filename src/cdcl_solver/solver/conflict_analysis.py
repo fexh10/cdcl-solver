@@ -1,6 +1,7 @@
 """Propositional resolution and First-UIP conflict analysis."""
 
 from cdcl_solver.solver.state import SolverState
+from cdcl_solver.solver.trace import TraceCallback, TraceEvent
 
 
 def resolve_clauses(first: list[int], second: list[int], pivot: int) -> list[int]:
@@ -25,7 +26,9 @@ def resolve_clauses(first: list[int], second: list[int], pivot: int) -> list[int
     )
 
 
-def analyze_conflict(state: SolverState, conflict_clause_index: int) -> tuple[list[int], int]:
+def analyze_conflict(
+    state: SolverState, conflict_clause_index: int, *, trace: TraceCallback | None = None
+) -> tuple[list[int], int]:
     """Return the First-UIP learned clause and its backjump level."""
     decision_level = state.decision_level
     if decision_level <= 0:
@@ -68,8 +71,14 @@ def analyze_conflict(state: SolverState, conflict_clause_index: int) -> tuple[li
         learned_clause = resolve_clauses(
             learned_clause, state.clauses[reason_index], pivot
         )
+        if trace is not None:
+            trace(
+                TraceEvent("resolution", decision_level, clause=tuple(learned_clause), pivot=pivot)
+            )
 
     uip_literal = next(iter(current_level_literals))
+    if trace is not None:
+        trace(TraceEvent("first_uip", decision_level, literal=-uip_literal))
     backjump_level = max(
         (state.levels[abs(literal)] for literal in learned_clause if literal != uip_literal),
         default=0,

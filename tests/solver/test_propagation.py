@@ -2,6 +2,7 @@ import pytest
 
 from cdcl_solver.solver.propagation import propagate
 from cdcl_solver.solver.state import SolverState
+from cdcl_solver.solver.trace import TraceEvent
 
 
 def test_no_unit_clauses():
@@ -76,14 +77,16 @@ def test_empty_cnf_and_empty_clause(clauses, conflict):
 
 def test_repeated_propagation_does_not_duplicate_assignments():
     state = SolverState([[1]])
-    assert propagate(state) is None
+    events: list[TraceEvent] = []
+    assert propagate(state, trace=events.append) is None
     trail = state.trail.copy()
     reasons = state.reasons.copy()
 
-    assert propagate(state) is None
+    assert propagate(state, trace=events.append) is None
     assert state.trail == trail
     assert state.reasons == reasons
     assert state.propagation_head == len(trail)
+    assert events == [TraceEvent("propagation", 0, literal=1, clause=(1,))]
 
 
 def test_propagation_after_backtracking():

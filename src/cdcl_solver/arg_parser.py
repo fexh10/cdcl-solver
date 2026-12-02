@@ -8,4 +8,5 @@ def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description="Analyze a propositional entailment problem")
     parser.add_argument("-i", "--input", required=True, help="Path to the input JSON file")
     parser.add_argument("-H", "--heuristic", choices=("vsids", "first"), default="vsids")
+    parser.add_argument("-t", "--trace", action="store_true", help="Trace CDCL execution to stderr")
     return parser

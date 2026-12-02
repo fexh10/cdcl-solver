@@ -83,6 +83,7 @@ For the complete grammar, associativity rules, and additional examples, see the 
 | --- | --- |
 | `-i`, `--input` | Path to the input JSON file (required). |
 | `-H`, `--heuristic` | Branching heuristic: `vsids` (default) or `first`. |
+| `-t`, `--trace` | Write the CDCL execution trace to stderr. |
 | `-h`, `--help` | Display the help message. |
 
 The default branching heuristic is a simplified VSIDS implementation, which selects variables based on their activity during conflict analysis. Alternatively, the first-unassigned heuristic selects the first available variable.
@@ -91,6 +92,12 @@ To use the latter:
 
 ```bash
 uv run cdcl-solver -i examples/sat.json --heuristic first
+```
+
+To trace unit propagation, decisions, conflict analysis, and backjumps, run the following command. The SAT/UNSAT result and any counterexample still go to stdout.
+
+```bash
+uv run cdcl-solver -i examples/sat.json --trace
 ```
 
 ## Understanding the Output
