@@ -6,9 +6,12 @@ import re
 
 @dataclass(frozen=True, slots=True)
 class Token:
+    """A token with a normalized value and its original source text."""
+
     kind: str
     value: str
     position: int
+    text: str
 
 
 class LexerError(ValueError):
@@ -57,15 +60,15 @@ def tokenize(source: str) -> list[Token]:
                 raise LexerError(
                     f"Invalid character {character!r} at position {position}"
                 )
-            value = match.group()
-            if value in _CONSTANTS:
-                tokens.append(Token("CONSTANT", _CONSTANTS[value], position))
+            text = match.group()
+            if text in _CONSTANTS:
+                tokens.append(Token("CONSTANT", _CONSTANTS[text], position, text))
             else:
-                tokens.append(Token("IDENTIFIER", value, position))
+                tokens.append(Token("IDENTIFIER", text, position, text))
             position = match.end()
             continue
 
-        tokens.append(Token(value, value, position))
+        tokens.append(Token(value, value, position, source[position : position + width]))
         position += width
 
     return tokens

@@ -28,7 +28,7 @@ class _Parser:
         token = self._current()
         if token is not None:
             raise ParseError(
-                f"Unexpected token {token.value!r} at position {token.position}"
+                f"Unexpected token {token.text!r} at position {token.position}"
             )
         return formula
 
@@ -90,7 +90,7 @@ class _Parser:
             return formula
 
         position = token.position if token is not None else self._source_length
-        found = repr(token.value) if token is not None else "end of input"
+        found = repr(token.text) if token is not None else "end of input"
         raise ParseError(
             f"Expected a variable, a constant, '!', or '(' at position {position}; "
             f"found {found}"

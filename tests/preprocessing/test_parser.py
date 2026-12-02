@@ -142,10 +142,29 @@ def test_nested_mixed_operators_and_repeated_negation() -> None:
         ("p q", "Unexpected token 'q'"),
         ("p)", "Unexpected token ')'"),
         ("p <-> q <-> r", "Unexpected token '<->'"),
-        ("p ↔ q ↔ r", "Unexpected token '<->'"),
+        ("p ↔ q ↔ r", "Unexpected token '↔' at position 6"),
     ],
 )
 def test_parse_formula_rejects_invalid_syntax(source: str, message: str) -> None:
+    with pytest.raises(ParseError) as error:
+        parse_formula(source)
+
+    assert message in str(error.value)
+
+
+@pytest.mark.parametrize(
+    ("source", "message"),
+    [
+        ("p ∨ q⊤", "Unexpected token '⊤' at position 5"),
+        ("p ∨ q⊥", "Unexpected token '⊥' at position 5"),
+        ("p ∨ q True", "Unexpected token 'True' at position 6"),
+        ("p ∨ q top", "Unexpected token 'top' at position 6"),
+        ("p ∨ q False", "Unexpected token 'False' at position 6"),
+        ("p ∨ q bot", "Unexpected token 'bot' at position 6"),
+        ("p ∧ → q", "at position 4; found '→'"),
+    ],
+)
+def test_parse_errors_report_original_token_text(source: str, message: str) -> None:
     with pytest.raises(ParseError) as error:
         parse_formula(source)
 
