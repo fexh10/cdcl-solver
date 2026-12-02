@@ -17,11 +17,9 @@ export default function SymbolToolbar({ onInsert }: { onInsert: (symbol: string)
         <p id="symbols-label" className="font-medium">Logical symbols</p>
         <a
           href={`${import.meta.env.BASE_URL}syntax/`}
-          target="_blank"
-          rel="noopener"
           className="text-xs text-focus underline underline-offset-3 hover:text-ink"
         >
-          See more for formula syntax<span className="sr-only"> (opens in a new tab)</span>
+          See more for formula syntax
         </a>
       </div>
       <div role="group" aria-labelledby="symbols-label" className="grid max-w-92 grid-cols-9 gap-1 sm:gap-1.5">

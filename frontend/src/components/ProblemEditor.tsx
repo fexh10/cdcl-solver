@@ -5,6 +5,7 @@ import type { SolveRequest } from '../api'
 import SymbolToolbar from './SymbolToolbar'
 
 const formulaClass = 'h-10 w-full min-w-0 rounded-control border border-divider bg-field px-3 font-mono text-base placeholder:text-muted sm:text-sm'
+const initialConclusion = 'q'
 
 interface ProblemEditorProps {
   solving: boolean
@@ -16,6 +17,7 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
     { id: 1, initialValue: 'p → q' },
     { id: 2, initialValue: 'p' },
   ])
+  const [hasConclusion, setHasConclusion] = useState(Boolean(initialConclusion.trim()))
   const nextId = useRef(3)
   const pendingFocus = useRef<number | null>(null)
   const premiseInputs = useRef(new Map<number, HTMLInputElement>())
@@ -64,14 +66,20 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
 
     input.focus()
     input.setRangeText(symbol, start, end, 'end')
+    if (input === conclusionInput.current) {
+      setHasConclusion(Boolean(input.value.trim()))
+    }
   }
 
   function submitProblem(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
     const fields = new FormData(event.currentTarget)
+    const conclusion = String(fields.get('conclusion') ?? '')
+    if (!conclusion.trim()) return
+
     onSolve({
-      gamma: fields.getAll('gamma').map(String),
-      conclusion: String(fields.get('conclusion') ?? ''),
+      gamma: fields.getAll('gamma').map(String).filter((premise) => premise.trim() !== ''),
+      conclusion,
       heuristic: fields.get('heuristic') === 'first' ? 'first' : 'vsids',
     })
   }
@@ -141,11 +149,12 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
             ref={conclusionInput}
             type="text"
             name="conclusion"
-            defaultValue="q"
+            defaultValue={initialConclusion}
             placeholder="q"
             spellCheck={false}
             autoCapitalize="off"
             onFocus={rememberFormula}
+            onInput={(event) => setHasConclusion(Boolean(event.currentTarget.value.trim()))}
             required
             className={formulaClass}
           />
@@ -169,8 +178,8 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
           </div>
           <button
             type="submit"
-            disabled={solving}
-            className="inline-flex min-h-10 min-w-37.5 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control bg-action px-4 font-semibold text-ink enabled:hover:bg-action/80 disabled:cursor-wait disabled:opacity-75"
+            disabled={solving || !hasConclusion}
+            className={`inline-flex min-h-10 min-w-37.5 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control bg-action px-4 font-semibold text-ink enabled:hover:bg-action/80 disabled:opacity-75 ${solving ? 'disabled:cursor-wait' : 'disabled:cursor-not-allowed'}`}
           >
             {solving ? (
               <LoaderCircle aria-hidden="true" size={15} className="motion-safe:animate-spin" />
