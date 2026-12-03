@@ -50,7 +50,7 @@ For example:
 
 ```json
 {
-  "gamma": ["p -> q", "q -> r", "p"],
+  "gamma": ["p implies q", "q → r", "p"],
   "conclusion": "r"
 }
 ```
@@ -59,21 +59,21 @@ Each formula must be provided as a string. An empty `gamma` array is also suppor
 
 ### Formula Syntax
 
-Logical operators and truth constants have interchangeable ASCII and Unicode forms.
+Logical operators support ASCII symbols, Unicode symbols, and lowercase keywords.
 
-| Meaning | ASCII | Unicode |
-| --- | --- | --- |
-| Negation | `!` | `¬` |
-| Conjunction | `&` | `∧` |
-| Disjunction | `\|` | `∨` |
-| Implication | `->` | `→` |
-| Biconditional | `<->` | `↔` |
-| Always true | `True`, `top` | `⊤` |
-| Always false | `False`, `bot` | `⊥` |
+| Meaning | ASCII symbol | Unicode symbol | Textual form |
+| --- | --- | --- | --- |
+| Negation | `!` | `¬` | `not` |
+| Conjunction | `&` | `∧` | `and` |
+| Disjunction | `\|` | `∨` | `or` |
+| Implication | `->` | `→` | `implies` |
+| Biconditional | `<->` | `↔` | `iff` |
+| Always true | — | `⊤` | `True`, `top` |
+| Always false | — | `⊥` | `False`, `bot` |
 
-ASCII and Unicode forms can be mixed within the same formula. Textual truth constants are case-sensitive.
+You can mix these forms within a formula, as in `not (p ∧ q) -> r`. Operator keywords and textual truth constants are case-sensitive and reserved only as whole words. For example, `if`, `implies_value`, and `AND` are valid variable names.
 
-Operator precedence, from highest to lowest, is: negation, conjunction, disjunction, implication, and biconditional. Parentheses can be used to explicitly group expressions.
+From highest to lowest, operator precedence is negation, conjunction, disjunction, implication, and biconditional. Parentheses override precedence. Implication is infix and groups to the right, so `p implies q implies r` means `p implies (q implies r)`.
 
 For the complete grammar, associativity rules, and additional examples, see the [Formula Syntax Guide](docs/syntax.md).
 

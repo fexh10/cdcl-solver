@@ -54,6 +54,23 @@ def test_tokenize_unicode_operators_as_ascii_tokens_with_source_positions() -> N
     ]
 
 
+def test_tokenize_textual_operators_as_ascii_tokens_with_source_positions() -> None:
+    assert tokenize("not(p and q) or r implies s iff t") == [
+        Token("!", "!", 0, "not"),
+        Token("(", "(", 3, "("),
+        Token("IDENTIFIER", "p", 4, "p"),
+        Token("&", "&", 6, "and"),
+        Token("IDENTIFIER", "q", 10, "q"),
+        Token(")", ")", 11, ")"),
+        Token("|", "|", 13, "or"),
+        Token("IDENTIFIER", "r", 16, "r"),
+        Token("->", "->", 18, "implies"),
+        Token("IDENTIFIER", "s", 26, "s"),
+        Token("<->", "<->", 28, "iff"),
+        Token("IDENTIFIER", "t", 32, "t"),
+    ]
+
+
 def test_tokenize_normalizes_constant_aliases_with_source_positions() -> None:
     assert tokenize("True | top | ⊤ | False | bot | ⊥") == [
         Token("CONSTANT", "True", 0, "True"),
@@ -72,7 +89,11 @@ def test_tokenize_normalizes_constant_aliases_with_source_positions() -> None:
 
 @pytest.mark.parametrize(
     "name",
-    ["TrueValue", "isFalse", "topology", "bottom", "true", "false", "TOP", "BOT"],
+    [
+        "TrueValue", "isFalse", "topology", "bottom", "true", "false", "TOP", "BOT",
+        "android", "nothing", "order", "if", "if_value", "iff_value", "implies_value",
+        "AND", "NOT", "OR", "IF", "IMPLIES", "IFF", "not2",
+    ],
 )
 def test_tokenize_preserves_identifiers_that_are_not_reserved_words(name: str) -> None:
     assert tokenize(name) == [Token("IDENTIFIER", name, 0, name)]
@@ -88,6 +109,7 @@ def test_tokenize_preserves_identifiers_that_are_not_reserved_words(name: str) -
         ("α", "α", 0),
         ("p ⊕ q", "⊕", 2),
         ("p ⇒ q", "⇒", 2),
+        ("p and @ q", "@", 6),
     ],
 )
 def test_tokenize_reports_invalid_character(

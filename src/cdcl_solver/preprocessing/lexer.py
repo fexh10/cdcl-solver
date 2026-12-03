@@ -29,6 +29,13 @@ _CONSTANTS = {
 }
 _SINGLE_CHARACTER_TOKENS = frozenset("!&|()")
 _UNICODE_OPERATORS = {"¬": "!", "∧": "&", "∨": "|", "→": "->", "↔": "<->"}
+_TEXTUAL_OPERATORS = {
+    "not": "!",
+    "and": "&",
+    "or": "|",
+    "implies": "->",
+    "iff": "<->",
+}
 
 
 def tokenize(source: str) -> list[Token]:
@@ -61,12 +68,13 @@ def tokenize(source: str) -> list[Token]:
                     f"Invalid character {character!r} at position {position}"
                 )
             text = match.group()
-            if text in _CONSTANTS:
-                tokens.append(Token("CONSTANT", _CONSTANTS[text], position, text))
-            else:
-                tokens.append(Token("IDENTIFIER", text, position, text))
-            position = match.end()
-            continue
+            if text not in _TEXTUAL_OPERATORS:
+                kind = "CONSTANT" if text in _CONSTANTS else "IDENTIFIER"
+                tokens.append(Token(kind, _CONSTANTS.get(text, text), position, text))
+                position = match.end()
+                continue
+            value = _TEXTUAL_OPERATORS[text]
+            width = len(text)
 
         tokens.append(Token(value, value, position, source[position : position + width]))
         position += width

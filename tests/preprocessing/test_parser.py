@@ -61,6 +61,8 @@ from cdcl_solver.preprocessing.parser import ParseError, parse_formula
         ("p <-> (q <-> r)", Iff(Variable("p"), Iff(Variable("q"), Variable("r")))),
         ("(p <-> q) <-> r", Iff(Iff(Variable("p"), Variable("q")), Variable("r"))),
         ("\t! ( p\n-> q )  ", Not(Implies(Variable("p"), Variable("q")))),
+        ("p or bot", Or(Variable("p"), Constant(False))),
+        ("p and top", And(Variable("p"), Constant(True))),
     ],
 )
 def test_parse_formula_builds_expected_ast(source: str, expected: Formula) -> None:
@@ -68,33 +70,63 @@ def test_parse_formula_builds_expected_ast(source: str, expected: Formula) -> No
 
 
 @pytest.mark.parametrize(
-    ("ascii_source", "unicode_source", "expected"),
+    ("ascii_source", "unicode_source", "textual_source", "expected"),
     [
-        ("!p", "¬p", Not(Variable("p"))),
-        ("p & q", "p ∧ q", And(Variable("p"), Variable("q"))),
-        ("p | q", "p ∨ q", Or(Variable("p"), Variable("q"))),
-        ("p -> q", "p → q", Implies(Variable("p"), Variable("q"))),
-        ("p <-> q", "p ↔ q", Iff(Variable("p"), Variable("q"))),
+        ("!p", "¬p", "not p", Not(Variable("p"))),
+        ("p & q", "p ∧ q", "p and q", And(Variable("p"), Variable("q"))),
+        ("p | q", "p ∨ q", "p or q", Or(Variable("p"), Variable("q"))),
+        ("p -> q", "p → q", "p implies q", Implies(Variable("p"), Variable("q"))),
+        ("p <-> q", "p ↔ q", "p iff q", Iff(Variable("p"), Variable("q"))),
         (
             "!(p & q)",
             "¬(p ∧ q)",
+            "not (p and q)",
             Not(And(Variable("p"), Variable("q"))),
         ),
         (
             "!!(p | q)",
             "¬¬(p ∨ q)",
+            "not not (p or q)",
             Not(Not(Or(Variable("p"), Variable("q")))),
+        ),
+        (
+            "p & q & r",
+            "p ∧ q ∧ r",
+            "p and q and r",
+            And(And(Variable("p"), Variable("q")), Variable("r")),
+        ),
+        (
+            "p | q | r",
+            "p ∨ q ∨ r",
+            "p or q or r",
+            Or(Or(Variable("p"), Variable("q")), Variable("r")),
+        ),
+        (
+            "p -> q -> r",
+            "p → q → r",
+            "p implies q implies r",
+            Implies(Variable("p"), Implies(Variable("q"), Variable("r"))),
         ),
     ],
 )
-def test_unicode_and_ascii_build_identical_asts(
-    ascii_source: str, unicode_source: str, expected: Formula
+def test_ascii_unicode_and_textual_operators_build_identical_asts(
+    ascii_source: str, unicode_source: str, textual_source: str, expected: Formula
 ) -> None:
     assert parse_formula(ascii_source) == expected
     assert parse_formula(unicode_source) == expected
+    assert parse_formula(textual_source) == expected
 
 
-def test_mixed_operators_preserve_precedence() -> None:
+@pytest.mark.parametrize(
+    "source",
+    [
+        "¬p & q ∨ r -> s ↔ t",
+        "!p ∧ q | r → s <-> t",
+        "not p and q or r implies s iff t",
+        "not p ∧ q | r implies s ↔ t",
+    ],
+)
+def test_operators_preserve_precedence(source: str) -> None:
     expected = Iff(
         Implies(
             Or(And(Not(Variable("p")), Variable("q")), Variable("r")),
@@ -103,8 +135,18 @@ def test_mixed_operators_preserve_precedence() -> None:
         Variable("t"),
     )
 
-    assert parse_formula("¬p & q ∨ r -> s ↔ t") == expected
-    assert parse_formula("!p ∧ q | r → s <-> t") == expected
+    assert parse_formula(source) == expected
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "android", "nothing", "order", "if", "if_value", "iff_value", "implies_value",
+        "AND", "NOT", "IMPLIES",
+    ],
+)
+def test_operator_keywords_only_match_complete_lowercase_identifiers(name: str) -> None:
+    assert parse_formula(name) == Variable(name)
 
 
 def test_constants_in_compound_formulas_preserve_precedence() -> None:
@@ -143,6 +185,14 @@ def test_nested_mixed_operators_and_repeated_negation() -> None:
         ("p)", "Unexpected token ')'"),
         ("p <-> q <-> r", "Unexpected token '<->'"),
         ("p ↔ q ↔ r", "Unexpected token '↔' at position 6"),
+        ("p iff q ↔ r", "Unexpected token '↔' at position 8"),
+        ("p AND q", "Unexpected token 'AND' at position 2"),
+        ("not", "at position 3; found end of input"),
+        ("and", "at position 0; found 'and'"),
+        ("or", "at position 0; found 'or'"),
+        ("implies", "at position 0; found 'implies'"),
+        ("iff", "at position 0; found 'iff'"),
+        ("p if q", "Unexpected token 'if' at position 2"),
     ],
 )
 def test_parse_formula_rejects_invalid_syntax(source: str, message: str) -> None:
@@ -162,6 +212,9 @@ def test_parse_formula_rejects_invalid_syntax(source: str, message: str) -> None
         ("p ∨ q False", "Unexpected token 'False' at position 6"),
         ("p ∨ q bot", "Unexpected token 'bot' at position 6"),
         ("p ∧ → q", "at position 4; found '→'"),
+        ("p implies implies q", "at position 10; found 'implies'"),
+        ("p iff q iff r", "Unexpected token 'iff' at position 8"),
+        ("p not", "Unexpected token 'not' at position 2"),
     ],
 )
 def test_parse_errors_report_original_token_text(source: str, message: str) -> None:
