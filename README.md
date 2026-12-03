@@ -7,13 +7,16 @@ Given a finite set of premises $\Gamma$ and a conclusion $A$, the program determ
 
 The solver implements unit propagation, First-UIP conflict analysis, clause learning, non-chronological backjumping, and two branching heuristics.
 
+The application provides both a command-line interface and a [web interface](https://cdcl-solver.vercel.app/).
+
 ## Requirements
 
 - [uv](https://docs.astral.sh/uv/getting-started/installation/) for Python environment and dependency management.
+- [Node.js and npm](https://nodejs.org/) for running the web interface locally.
 
 ## Installation
 
-Clone the repository and install the project dependencies:
+Clone the repository and install the Python project dependencies:
 
 ```bash
 git clone https://github.com/fexh10/cdcl-solver.git
@@ -21,16 +24,22 @@ cd cdcl-solver
 uv sync
 ```
 
+To use the web interface locally, also install the frontend dependencies:
+
+```bash
+npm --prefix frontend ci
+```
+
 ## Quick Start
 
-The `examples/` directory contains two ready-to-use problems:
+The `examples/` directory contains several ready-to-use problems, including the following SAT and UNSAT instances:
 
 ```bash
 # Satisfiable instance (counterexample exists)
-uv run cdcl-solver -i examples/sat.json
+uv run cdcl-solver -i examples/implication_chains.json
 
 # Unsatisfiable instance (entailment holds)
-uv run cdcl-solver -i examples/unsat.json
+uv run cdcl-solver -i examples/non_chronological_backjumping.json
 ```
 
 To see all available options, run:
@@ -38,6 +47,67 @@ To see all available options, run:
 ```bash
 uv run cdcl-solver --help
 ```
+
+## Web Interface
+
+The web interface provides an interactive environment for solving propositional logic entailment problems. It supports:
+
+- Dynamic premise and conclusion editing.
+- Selection of branching heuristics.
+- SAT/UNSAT results, counterexamples, and solver statistics.
+- Tseitin CNF visualization and auxiliary variable definitions.
+- CDCL execution trace visualization.
+- Mathematical rendering using KaTeX.
+- JSON problem import and export.
+- Predefined problems from the `examples/` directory.
+
+### Online Deployment
+
+The application is available at [cdcl-solver.vercel.app](https://cdcl-solver.vercel.app/).
+
+The hosted version enforces a 20-second execution timeout. If the solver exceeds this limit, the execution is interrupted without returning a SAT or UNSAT result.
+
+For computationally expensive problems that require more time, running the application locally is recommended.
+
+### Running Locally
+
+Start the FastAPI backend from the repository root:
+
+```bash
+uv run uvicorn backend.main:app --reload
+```
+
+In a separate terminal, start the frontend development server from the repository root:
+
+```bash
+npm --prefix frontend run dev
+```
+
+Open [http://localhost:5173](http://localhost:5173/) in your browser.
+
+Both the backend and frontend development servers must remain running while using the web interface.
+
+### Execution Timeout
+
+By default, the local web application runs without an execution timeout.
+
+To enable a timeout locally, copy the provided `.env.example` file to `.env` in the repository root:
+
+```bash
+cp .env.example .env
+```
+
+Set `SOLVER_TIMEOUT_SECONDS` to the desired execution time limit, expressed in seconds:
+
+```dotenv
+SOLVER_TIMEOUT_SECONDS=20
+```
+
+Restart the backend after modifying the environment configuration.
+
+If no `.env` file is present and `SOLVER_TIMEOUT_SECONDS` is not otherwise defined in the environment, no execution timeout is applied.
+
+The command-line interface runs without an execution timeout.
 
 ## Input Format
 
@@ -56,6 +126,8 @@ For example:
 ```
 
 Each formula must be provided as a string. An empty `gamma` array is also supported.
+
+The same JSON format is supported by both the command-line interface and the web interface.
 
 ### Formula Syntax
 
@@ -91,20 +163,20 @@ The default branching heuristic is a simplified VSIDS implementation, which sele
 To use the latter:
 
 ```bash
-uv run cdcl-solver -i examples/sat.json --heuristic first
+uv run cdcl-solver -i examples/implication_chains.json --heuristic first
 ```
 
 To trace unit propagation, decisions, conflict analysis, and backjumps, run the following command. The SAT/UNSAT result and any counterexample still go to stdout.
 
 ```bash
-uv run cdcl-solver -i examples/sat.json --trace
+uv run cdcl-solver -i examples/implication_chains.json --trace
 ```
 
 ## Understanding the Output
 
 The solver reduces the entailment problem to the satisfiability of $\Gamma \cup \{\neg A\}$, represented internally as a CNF instance $S$.
 
-Two outcomes are possible.
+Two logical outcomes are possible.
 
 ### UNSAT: Entailment Holds
 
@@ -134,7 +206,7 @@ If $S$ is satisfiable, there exists a truth assignment that satisfies every prem
 
 The program returns a counterexample showing the truth values assigned to the original propositional variables.
 
-For the provided SAT example, the output has the following structure (abbreviated):
+For the `implication_chains.json` example, the output has the following structure (abbreviated):
 
 ```text
 Γ ⊭ v
@@ -157,12 +229,20 @@ Auxiliary variables introduced during Tseitin encoding are excluded from the out
 
 ## Examples
 
-The repository includes two example inputs:
+The [`examples/`](examples/) directory contains several predefined problems covering different aspects of propositional logic and CDCL.
 
-- [SAT example](examples/sat.json): demonstrates a case where the conclusion does not follow from the premises, producing a counterexample.
-- [UNSAT example](examples/unsat.json): demonstrates a valid logical consequence.
+| Example | Description | Expected result |
+| --- | --- | --- |
+| [Modus ponens](examples/modus_ponens.json) | Basic logical entailment. | UNSAT |
+| [Simple counterexample](examples/counterexample.json) | A conclusion that does not follow from the premises. | SAT |
+| [Tautology](examples/tautology.json) | A logically valid formula with no premises. | UNSAT |
+| [Logical constants](examples/constants.json) | Truth constants and an empty counterexample. | SAT |
+| [Conflict learning](examples/conflict_learning.json) | Conflict analysis and clause learning before finding a model. | SAT |
+| [Unsatisfiable premises](examples/contradiction.json) | An inconsistent set of premises. | UNSAT |
+| [Implication chains](examples/implication_chains.json) | Multiple implication chains producing a counterexample. | SAT |
+| [Non-chronological backjumping](examples/non_chronological_backjumping.json) | A valid entailment illustrating conflict analysis and backjumping. | UNSAT |
 
-These files can also be used as templates for creating custom problems.
+All example files can be used directly with the command-line interface or selected from the web interface. They can also serve as templates for creating custom problems.
 
 ## Running Tests
 
