@@ -2,13 +2,14 @@ import { ChevronDown, Download, LoaderCircle, Play, Plus, Upload, X } from 'luci
 import { useRef, useState, type ChangeEvent, type FocusEvent, type InputEvent, type SubmitEvent } from 'react'
 
 import type { SolveRequest } from '../api'
+import { problemExamples, type ProblemFormulas } from '../examples'
 import SymbolToolbar from './SymbolToolbar'
 
 const formulaClass = 'w-full min-w-0 rounded-control border border-divider bg-field px-3 font-mono text-base placeholder:text-muted sm:text-sm'
 const secondaryButtonClass = 'inline-flex min-h-8 items-center gap-1.5 rounded-control border border-divider bg-surface px-2.5 text-xs font-medium text-ink enabled:cursor-pointer enabled:hover:border-muted enabled:hover:bg-field disabled:cursor-not-allowed disabled:opacity-50'
-const initialConclusion = 'q'
+const selectClass = 'h-10 w-full appearance-none rounded-control border border-divider bg-field pr-9 pl-3 text-base enabled:cursor-pointer enabled:hover:border-muted disabled:cursor-not-allowed disabled:opacity-75 sm:text-sm'
+const selectChevronClass = 'pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted'
 
-type ProblemFormulas = Pick<SolveRequest, 'gamma' | 'conclusion'>
 type FormulaElement = HTMLInputElement | HTMLTextAreaElement
 
 interface FormulaInputProps {
@@ -23,7 +24,7 @@ interface FormulaInputProps {
 
 interface ProblemEditorProps {
   solving: boolean
-  onImportSuccess: () => void
+  onProblemLoad: () => void
   onSolve: (problem: SolveRequest) => void
 }
 
@@ -56,7 +57,7 @@ function parseProblemJson(source: string): ProblemFormulas {
     throw new Error('The "conclusion" field must be a non-empty string.')
   }
 
-  return { gamma: data.gamma.filter(hasFormula), conclusion: data.conclusion }
+  return { gamma: data.gamma, conclusion: data.conclusion }
 }
 
 function FormulaInput({ id, name, initialValue, placeholder, inputRef, onFocus, onInput }: FormulaInputProps) {
@@ -79,16 +80,13 @@ function FormulaInput({ id, name, initialValue, placeholder, inputRef, onFocus, 
   return <input {...props} type="text" className={`h-10 ${formulaClass}`} />
 }
 
-export default function ProblemEditor({ solving, onImportSuccess, onSolve }: ProblemEditorProps) {
-  const [premises, setPremises] = useState([
-    { id: 1, initialValue: 'p → q' },
-    { id: 2, initialValue: 'p' },
-  ])
-  const [conclusion, setConclusion] = useState({ id: 0, initialValue: initialConclusion })
-  const [hasConclusion, setHasConclusion] = useState(hasFormula(initialConclusion))
+export default function ProblemEditor({ solving, onProblemLoad, onSolve }: ProblemEditorProps) {
+  const [premises, setPremises] = useState([{ id: 1, initialValue: '' }])
+  const [conclusion, setConclusion] = useState({ id: 0, initialValue: '' })
+  const [hasConclusion, setHasConclusion] = useState(false)
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState('')
-  const nextId = useRef(3)
+  const nextId = useRef(2)
   const pendingFocus = useRef<number | null>(null)
   const form = useRef<HTMLFormElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
@@ -144,6 +142,20 @@ export default function ProblemEditor({ solving, onImportSuccess, onSolve }: Pro
     }
   }
 
+  function loadProblem({ gamma, conclusion }: ProblemFormulas) {
+    setPremises(gamma.filter(hasFormula).map((initialValue) => ({ id: nextId.current++, initialValue })))
+    setConclusion({ id: nextId.current++, initialValue: conclusion })
+    setHasConclusion(hasFormula(conclusion))
+    setImportError('')
+    onProblemLoad()
+  }
+
+  function loadExample(event: ChangeEvent<HTMLSelectElement>) {
+    const name = event.currentTarget.value
+    const example = problemExamples.find((item) => item.name === name)
+    if (!busy && example) loadProblem(example.problem)
+  }
+
   async function importProblem(event: ChangeEvent<HTMLInputElement>) {
     const file = event.currentTarget.files?.[0]
     event.currentTarget.value = ''
@@ -154,13 +166,7 @@ export default function ProblemEditor({ solving, onImportSuccess, onSolve }: Pro
       const source = await file.text().catch(() => {
         throw new Error('Could not read the selected file.')
       })
-      const { gamma, conclusion } = parseProblemJson(source)
-
-      setPremises(gamma.map((initialValue) => ({ id: nextId.current++, initialValue })))
-      setConclusion({ id: nextId.current++, initialValue: conclusion })
-      setHasConclusion(true)
-      setImportError('')
-      onImportSuccess()
+      loadProblem(parseProblemJson(source))
     } catch (error) {
       setImportError(error instanceof Error ? error.message : 'Could not import the selected file.')
     } finally {
@@ -227,7 +233,24 @@ export default function ProblemEditor({ solving, onImportSuccess, onSolve }: Pro
       )}
 
       <form ref={form} className="mt-6 space-y-6" noValidate autoComplete="off" onSubmit={submitProblem}>
-        <SymbolToolbar onInsert={insertSymbol} />
+        <div className="space-y-4">
+          <div className="relative max-w-80">
+            <select
+              aria-label="Load example"
+              value=""
+              onChange={loadExample}
+              disabled={busy}
+              className={selectClass}
+            >
+              <option value="" disabled>Load example...</option>
+              {problemExamples.map(({ name, expectedOutcome }) => (
+                <option key={name} value={name}>{name} — {expectedOutcome}</option>
+              ))}
+            </select>
+            <ChevronDown aria-hidden="true" size={15} className={selectChevronClass} />
+          </div>
+          <SymbolToolbar onInsert={insertSymbol} />
+        </div>
 
         <fieldset className="min-w-0">
           <legend className="mb-2 font-medium">Premises <span className="text-muted">(Γ)</span></legend>
@@ -246,7 +269,7 @@ export default function ProblemEditor({ solving, onImportSuccess, onSolve }: Pro
                     inputRef={(input) => registerPremise(id, input)}
                     name="gamma"
                     initialValue={initialValue}
-                    placeholder="p ∧ q"
+                    placeholder="p → q"
                     onFocus={rememberFormula}
                   />
                   <button
@@ -296,12 +319,12 @@ export default function ProblemEditor({ solving, onImportSuccess, onSolve }: Pro
                 id="heuristic"
                 name="heuristic"
                 defaultValue="vsids"
-                className="h-10 w-full cursor-pointer appearance-none rounded-control border border-divider bg-field pr-9 pl-3 text-base hover:border-muted sm:text-sm"
+                className={selectClass}
               >
                 <option value="vsids">VSIDS</option>
                 <option value="first">First Unassigned</option>
               </select>
-              <ChevronDown aria-hidden="true" size={15} className="pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted" />
+              <ChevronDown aria-hidden="true" size={15} className={selectChevronClass} />
             </div>
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1">
               <label className="inline-flex min-h-6 cursor-pointer items-center gap-2 text-muted hover:text-ink">

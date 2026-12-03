@@ -1,0 +1,4 @@
+{
+  "gamma": ["¬p ∨ q", "¬p ∨ ¬q"],
+  "conclusion": "⊥"
+}
