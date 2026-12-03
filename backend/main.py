@@ -147,3 +147,10 @@ def _solve(request: SolveRequest) -> SolveResponse:
         trace_truncated=trace_truncated,
         cnf=cnf,
     )
+
+
+if getenv("VERCEL") == "1":
+    # Vercel promotes this frontend build to its CDN.
+    app.frontend(
+        "/", directory=Path(__file__).resolve().parents[1] / "frontend" / "dist", fallback=None
+    )
