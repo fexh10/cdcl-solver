@@ -1,5 +1,8 @@
 import { ChevronDown, Download, LoaderCircle, Play, Plus, Upload, X } from 'lucide-react'
-import { useRef, useState, type ChangeEvent, type FocusEvent, type InputEvent, type SubmitEvent } from 'react'
+import {
+  memo, useCallback, useLayoutEffect, useRef, useState,
+  type ChangeEvent, type FocusEvent, type InputEvent, type SubmitEvent,
+} from 'react'
 
 import type { SolveRequest } from '../api'
 import { problemExamples, type ProblemFormulas } from '../examples'
@@ -9,6 +12,7 @@ const formulaClass = 'w-full min-w-0 rounded-control border border-divider bg-fi
 const secondaryButtonClass = 'inline-flex min-h-8 items-center gap-1.5 rounded-control border border-divider bg-surface px-2.5 text-xs font-medium text-ink enabled:cursor-pointer enabled:hover:border-muted enabled:hover:bg-field disabled:cursor-not-allowed disabled:opacity-50'
 const selectClass = 'h-10 w-full appearance-none rounded-control border border-divider bg-field pr-9 pl-3 text-base enabled:cursor-pointer enabled:hover:border-muted disabled:cursor-not-allowed disabled:opacity-75 sm:text-sm'
 const selectChevronClass = 'pointer-events-none absolute top-1/2 right-3 -translate-y-1/2 text-muted'
+const collapsedPremiseHeight = 300
 
 type FormulaElement = HTMLInputElement | HTMLTextAreaElement
 
@@ -60,7 +64,7 @@ function parseProblemJson(source: string): ProblemFormulas {
   return { gamma: data.gamma, conclusion: data.conclusion }
 }
 
-function FormulaInput({ id, name, initialValue, placeholder, inputRef, onFocus, onInput }: FormulaInputProps) {
+const FormulaInput = memo(function FormulaInput({ id, name, initialValue, placeholder, inputRef, onFocus, onInput }: FormulaInputProps) {
   const props = {
     id,
     name,
@@ -78,7 +82,46 @@ function FormulaInput({ id, name, initialValue, placeholder, inputRef, onFocus, 
     return <textarea {...props} rows={2} className={`${formulaClass} resize-y py-2`} />
   }
   return <input {...props} type="text" className={`h-10 ${formulaClass}`} />
+})
+
+interface PremiseRowProps {
+  id: number
+  number: number
+  initialValue: string
+  neighborId: number | undefined
+  onRegister: (id: number, input: FormulaElement | null) => void
+  onFocus: (event: FocusEvent<FormulaElement>) => void
+  onRemove: (id: number, neighborId: number | undefined) => void
 }
+
+const PremiseRow = memo(function PremiseRow({ id, number, initialValue, neighborId, onRegister, onFocus, onRemove }: PremiseRowProps) {
+  const inputRef = useCallback((input: FormulaElement | null) => onRegister(id, input), [id, onRegister])
+  const inputId = `premise-${id}`
+
+  return (
+    <li className="col-span-full grid grid-cols-subgrid items-center">
+      <span aria-hidden="true" className="text-right font-mono text-xs tabular-nums text-muted">{number}</span>
+      <label htmlFor={inputId} className="sr-only">Premise {number}</label>
+      <FormulaInput
+        id={inputId}
+        inputRef={inputRef}
+        name="gamma"
+        initialValue={initialValue}
+        placeholder="p → q"
+        onFocus={onFocus}
+      />
+      <button
+        type="button"
+        aria-label={`Remove premise ${number}`}
+        title={`Remove premise ${number}`}
+        onClick={() => onRemove(id, neighborId)}
+        className="grid size-8 cursor-pointer place-items-center rounded-control text-muted hover:bg-surface hover:text-ink"
+      >
+        <X aria-hidden="true" size={16} />
+      </button>
+    </li>
+  )
+})
 
 export default function ProblemEditor({ solving, onProblemLoad, onSolve }: ProblemEditorProps) {
   const [premises, setPremises] = useState([{ id: 1, initialValue: '' }])
@@ -86,16 +129,36 @@ export default function ProblemEditor({ solving, onProblemLoad, onSolve }: Probl
   const [hasConclusion, setHasConclusion] = useState(false)
   const [importing, setImporting] = useState(false)
   const [importError, setImportError] = useState('')
+  const [premisesOverflow, setPremisesOverflow] = useState(false)
+  const [premisesExpanded, setPremisesExpanded] = useState(false)
   const nextId = useRef(2)
   const pendingFocus = useRef<number | null>(null)
   const form = useRef<HTMLFormElement>(null)
   const fileInput = useRef<HTMLInputElement>(null)
+  const premiseViewport = useRef<HTMLDivElement>(null)
+  const premiseList = useRef<HTMLOListElement>(null)
   const premiseInputs = useRef(new Map<number, FormulaElement>())
   const conclusionInput = useRef<FormulaElement>(null)
   const lastFormula = useRef<FormulaElement>(null)
   const busy = solving || importing
 
-  function registerPremise(id: number, input: FormulaElement | null) {
+  useLayoutEffect(() => {
+    const list = premiseList.current
+    if (!list) return
+
+    const measurePremises = () => {
+      const overflows = list.offsetHeight > collapsedPremiseHeight
+      setPremisesOverflow(overflows)
+      if (!overflows) setPremisesExpanded(false)
+    }
+
+    measurePremises()
+    const observer = new ResizeObserver(measurePremises)
+    observer.observe(list)
+    return () => observer.disconnect()
+  }, [])
+
+  const registerPremise = useCallback((id: number, input: FormulaElement | null) => {
     if (!input) {
       premiseInputs.current.delete(id)
       return
@@ -104,9 +167,10 @@ export default function ProblemEditor({ solving, onProblemLoad, onSolve }: Probl
     premiseInputs.current.set(id, input)
     if (pendingFocus.current === id) {
       pendingFocus.current = null
-      input.focus()
+      input.focus({ preventScroll: true })
+      input.scrollIntoView({ block: 'nearest', inline: 'nearest' })
     }
-  }
+  }, [])
 
   function addPremise() {
     const id = nextId.current++
@@ -114,18 +178,16 @@ export default function ProblemEditor({ solving, onProblemLoad, onSolve }: Probl
     setPremises((current) => [...current, { id, initialValue: '' }])
   }
 
-  function removePremise(index: number) {
-    const removed = premises[index]
-    const neighbor = premises[index + 1] ?? premises[index - 1]
-    const focusTarget = neighbor ? premiseInputs.current.get(neighbor.id) : conclusionInput.current
+  const removePremise = useCallback((id: number, neighborId: number | undefined) => {
+    const focusTarget = neighborId === undefined ? conclusionInput.current : premiseInputs.current.get(neighborId)
 
-    setPremises((current) => current.filter((premise) => premise.id !== removed.id))
+    setPremises((current) => current.filter((premise) => premise.id !== id))
     focusTarget?.focus()
-  }
+  }, [])
 
-  function rememberFormula(event: FocusEvent<FormulaElement>) {
+  const rememberFormula = useCallback((event: FocusEvent<FormulaElement>) => {
     lastFormula.current = event.currentTarget
-  }
+  }, [])
 
   function insertSymbol(symbol: string) {
     const active = lastFormula.current
@@ -143,6 +205,9 @@ export default function ProblemEditor({ solving, onProblemLoad, onSolve }: Probl
   }
 
   function loadProblem({ gamma, conclusion }: ProblemFormulas) {
+    pendingFocus.current = null
+    if (premiseViewport.current) premiseViewport.current.scrollTop = 0
+    setPremisesExpanded(false)
     setPremises(gamma.filter(hasFormula).map((initialValue) => ({ id: nextId.current++, initialValue })))
     setConclusion({ id: nextId.current++, initialValue: conclusion })
     setHasConclusion(hasFormula(conclusion))
@@ -252,39 +317,55 @@ export default function ProblemEditor({ solving, onProblemLoad, onSolve }: Probl
           <SymbolToolbar onInsert={insertSymbol} />
         </div>
 
-        <fieldset className="min-w-0">
-          <legend className="mb-2 font-medium">Premises <span className="text-muted">(Γ)</span></legend>
-          {premises.length === 0 ? (
+        <fieldset aria-labelledby="premises-title" className="min-w-0">
+          <legend className="mb-2 w-full">
+            <span className="flex flex-wrap items-center justify-between gap-x-2 gap-y-1">
+              <span id="premises-title" className="font-medium">
+                Premises <span className="text-muted">(Γ)</span>{' '}
+                <span className="ml-2 text-xs font-normal tabular-nums text-muted">{premises.length.toLocaleString('en')}</span>
+              </span>
+              {premisesOverflow && (
+                <button
+                  type="button"
+                  aria-controls="premise-list"
+                  aria-expanded={premisesExpanded}
+                  className={secondaryButtonClass}
+                  onClick={() => setPremisesExpanded((expanded) => !expanded)}
+                >
+                  <ChevronDown aria-hidden="true" size={14} className={premisesExpanded ? 'rotate-180' : undefined} />
+                  {premisesExpanded ? 'Collapse' : 'Expand'}
+                </button>
+              )}
+            </span>
+          </legend>
+          {premises.length === 0 && (
             <p className="mb-2 text-sm text-muted">No premises added.</p>
-          ) : (
-            <ol className="space-y-2">
+          )}
+          <div
+            id="premise-list"
+            ref={premiseViewport}
+            hidden={premises.length === 0}
+            role="region"
+            aria-label="Premise list"
+            tabIndex={premisesOverflow ? 0 : undefined}
+            className="premise-scroll relative -m-1 scroll-p-1 overflow-x-hidden overflow-y-auto focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-focus"
+            style={{ maxHeight: premisesExpanded ? 'max(450px, 70dvh)' : collapsedPremiseHeight }}
+          >
+            <ol ref={premiseList} className="grid grid-cols-[minmax(1.25rem,max-content)_minmax(0,1fr)_2rem] gap-2 p-1">
               {premises.map(({ id, initialValue }, index) => (
-                <li key={id} className="grid grid-cols-[1.25rem_minmax(0,1fr)_2rem] items-center gap-2">
-                  <span aria-hidden="true" className="text-right font-mono text-xs tabular-nums text-muted">
-                    {index + 1}
-                  </span>
-                  <label htmlFor={`premise-${id}`} className="sr-only">Premise {index + 1}</label>
-                  <FormulaInput
-                    id={`premise-${id}`}
-                    inputRef={(input) => registerPremise(id, input)}
-                    name="gamma"
-                    initialValue={initialValue}
-                    placeholder="p → q"
-                    onFocus={rememberFormula}
-                  />
-                  <button
-                    type="button"
-                    aria-label={`Remove premise ${index + 1}`}
-                    title={`Remove premise ${index + 1}`}
-                    onClick={() => removePremise(index)}
-                    className="grid size-8 cursor-pointer place-items-center rounded-control text-muted hover:bg-surface hover:text-ink"
-                  >
-                    <X aria-hidden="true" size={16} />
-                  </button>
-                </li>
+                <PremiseRow
+                  key={id}
+                  id={id}
+                  number={index + 1}
+                  initialValue={initialValue}
+                  neighborId={premises[index + 1]?.id ?? premises[index - 1]?.id}
+                  onRegister={registerPremise}
+                  onFocus={rememberFormula}
+                  onRemove={removePremise}
+                />
               ))}
             </ol>
-          )}
+          </div>
           <button
             type="button"
             onClick={addPremise}

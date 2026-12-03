@@ -41,6 +41,11 @@
 }
 
 @layer components {
+  .premise-scroll {
+    scrollbar-width: thin;
+    scrollbar-color: var(--color-muted) var(--color-field);
+  }
+
   .syntax-reference {
     @apply space-y-4 text-muted;
 
