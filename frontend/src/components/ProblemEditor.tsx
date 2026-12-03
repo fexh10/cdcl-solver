@@ -1,30 +1,103 @@
-import { ChevronDown, LoaderCircle, Play, Plus, X } from 'lucide-react'
-import { useRef, useState, type FocusEvent, type SubmitEvent } from 'react'
+import { ChevronDown, Download, LoaderCircle, Play, Plus, Upload, X } from 'lucide-react'
+import { useRef, useState, type ChangeEvent, type FocusEvent, type InputEvent, type SubmitEvent } from 'react'
 
 import type { SolveRequest } from '../api'
 import SymbolToolbar from './SymbolToolbar'
 
-const formulaClass = 'h-10 w-full min-w-0 rounded-control border border-divider bg-field px-3 font-mono text-base placeholder:text-muted sm:text-sm'
+const formulaClass = 'w-full min-w-0 rounded-control border border-divider bg-field px-3 font-mono text-base placeholder:text-muted sm:text-sm'
+const secondaryButtonClass = 'inline-flex min-h-8 items-center gap-1.5 rounded-control border border-divider bg-surface px-2.5 text-xs font-medium text-ink enabled:cursor-pointer enabled:hover:border-muted enabled:hover:bg-field disabled:cursor-not-allowed disabled:opacity-50'
 const initialConclusion = 'q'
+
+type ProblemFormulas = Pick<SolveRequest, 'gamma' | 'conclusion'>
+type FormulaElement = HTMLInputElement | HTMLTextAreaElement
+
+interface FormulaInputProps {
+  id: string
+  name: 'gamma' | 'conclusion'
+  initialValue: string
+  placeholder: string
+  inputRef: (input: FormulaElement | null) => void
+  onFocus: (event: FocusEvent<FormulaElement>) => void
+  onInput?: (event: InputEvent<FormulaElement>) => void
+}
 
 interface ProblemEditorProps {
   solving: boolean
+  onImportSuccess: () => void
   onSolve: (problem: SolveRequest) => void
 }
 
-export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) {
+function hasFormula(value: string) {
+  return value.trim() !== ''
+}
+
+function readFormulas(fields: FormData): ProblemFormulas {
+  return {
+    gamma: fields.getAll('gamma').map(String).filter(hasFormula),
+    conclusion: String(fields.get('conclusion') ?? ''),
+  }
+}
+
+function parseProblemJson(source: string): ProblemFormulas {
+  let data: unknown
+  try {
+    data = JSON.parse(source)
+  } catch {
+    throw new Error('The selected file contains invalid JSON.')
+  }
+
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    throw new Error('The JSON must contain a problem object.')
+  }
+  if (!('gamma' in data) || !Array.isArray(data.gamma) || !data.gamma.every((item) => typeof item === 'string')) {
+    throw new Error('The "gamma" field must be an array of strings.')
+  }
+  if (!('conclusion' in data) || typeof data.conclusion !== 'string' || !hasFormula(data.conclusion)) {
+    throw new Error('The "conclusion" field must be a non-empty string.')
+  }
+
+  return { gamma: data.gamma.filter(hasFormula), conclusion: data.conclusion }
+}
+
+function FormulaInput({ id, name, initialValue, placeholder, inputRef, onFocus, onInput }: FormulaInputProps) {
+  const props = {
+    id,
+    name,
+    defaultValue: initialValue,
+    placeholder,
+    ref: inputRef,
+    spellCheck: false,
+    autoCapitalize: 'off',
+    onFocus,
+    onInput,
+    required: name === 'conclusion',
+  }
+
+  if (/[\r\n]/.test(initialValue)) {
+    return <textarea {...props} rows={2} className={`${formulaClass} resize-y py-2`} />
+  }
+  return <input {...props} type="text" className={`h-10 ${formulaClass}`} />
+}
+
+export default function ProblemEditor({ solving, onImportSuccess, onSolve }: ProblemEditorProps) {
   const [premises, setPremises] = useState([
     { id: 1, initialValue: 'p → q' },
     { id: 2, initialValue: 'p' },
   ])
-  const [hasConclusion, setHasConclusion] = useState(Boolean(initialConclusion.trim()))
+  const [conclusion, setConclusion] = useState({ id: 0, initialValue: initialConclusion })
+  const [hasConclusion, setHasConclusion] = useState(hasFormula(initialConclusion))
+  const [importing, setImporting] = useState(false)
+  const [importError, setImportError] = useState('')
   const nextId = useRef(3)
   const pendingFocus = useRef<number | null>(null)
-  const premiseInputs = useRef(new Map<number, HTMLInputElement>())
-  const conclusionInput = useRef<HTMLInputElement>(null)
-  const lastFormula = useRef<HTMLInputElement>(null)
+  const form = useRef<HTMLFormElement>(null)
+  const fileInput = useRef<HTMLInputElement>(null)
+  const premiseInputs = useRef(new Map<number, FormulaElement>())
+  const conclusionInput = useRef<FormulaElement>(null)
+  const lastFormula = useRef<FormulaElement>(null)
+  const busy = solving || importing
 
-  function registerPremise(id: number, input: HTMLInputElement | null) {
+  function registerPremise(id: number, input: FormulaElement | null) {
     if (!input) {
       premiseInputs.current.delete(id)
       return
@@ -52,7 +125,7 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
     focusTarget?.focus()
   }
 
-  function rememberFormula(event: FocusEvent<HTMLInputElement>) {
+  function rememberFormula(event: FocusEvent<FormulaElement>) {
     lastFormula.current = event.currentTarget
   }
 
@@ -67,19 +140,62 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
     input.focus()
     input.setRangeText(symbol, start, end, 'end')
     if (input === conclusionInput.current) {
-      setHasConclusion(Boolean(input.value.trim()))
+      setHasConclusion(hasFormula(input.value))
     }
+  }
+
+  async function importProblem(event: ChangeEvent<HTMLInputElement>) {
+    const file = event.currentTarget.files?.[0]
+    event.currentTarget.value = ''
+    if (!file || busy) return
+
+    setImporting(true)
+    try {
+      const source = await file.text().catch(() => {
+        throw new Error('Could not read the selected file.')
+      })
+      const { gamma, conclusion } = parseProblemJson(source)
+
+      setPremises(gamma.map((initialValue) => ({ id: nextId.current++, initialValue })))
+      setConclusion({ id: nextId.current++, initialValue: conclusion })
+      setHasConclusion(true)
+      setImportError('')
+      onImportSuccess()
+    } catch (error) {
+      setImportError(error instanceof Error ? error.message : 'Could not import the selected file.')
+    } finally {
+      setImporting(false)
+    }
+  }
+
+  function exportProblem() {
+    if (busy || !form.current) return
+
+    const problem = readFormulas(new FormData(form.current))
+    if (!hasFormula(problem.conclusion)) return
+
+    const file = new Blob([JSON.stringify(problem, null, 2)], { type: 'application/json' })
+    const url = URL.createObjectURL(file)
+    const link = document.createElement('a')
+    link.href = url
+    link.download = 'problem.json'
+    document.body.append(link)
+    link.click()
+    link.remove()
+    window.setTimeout(() => URL.revokeObjectURL(url), 1000)
   }
 
   function submitProblem(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault()
-    const fields = new FormData(event.currentTarget)
-    const conclusion = String(fields.get('conclusion') ?? '')
-    if (!conclusion.trim()) return
+    if (busy) return
 
+    const fields = new FormData(event.currentTarget)
+    const problem = readFormulas(fields)
+    if (!hasFormula(problem.conclusion)) return
+
+    setImportError('')
     onSolve({
-      gamma: fields.getAll('gamma').map(String).filter((premise) => premise.trim() !== ''),
-      conclusion,
+      ...problem,
       heuristic: fields.get('heuristic') === 'first' ? 'first' : 'vsids',
       trace: fields.has('trace') || undefined,
       show_cnf: fields.has('show_cnf') || undefined,
@@ -88,11 +204,29 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
 
   return (
     <section aria-labelledby="editor-title" className="min-w-0 md:pr-8 lg:pr-12">
-      <h1 id="editor-title" className="border-b border-divider pb-4 text-2xl font-semibold tracking-tight">
-        Entailment problem
-      </h1>
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2 border-b border-divider pb-4">
+        <h1 id="editor-title" className="text-2xl font-semibold tracking-tight">Entailment problem</h1>
+        <div className="ml-auto flex flex-wrap justify-end gap-2">
+          <input ref={fileInput} type="file" accept=".json,application/json" onChange={importProblem} disabled={busy} hidden />
+          <button type="button" className={secondaryButtonClass} disabled={busy} onClick={() => fileInput.current?.click()}>
+            <Upload aria-hidden="true" size={14} />
+            Import JSON
+          </button>
+          <button type="button" className={secondaryButtonClass} disabled={busy || !hasConclusion} onClick={exportProblem}>
+            <Download aria-hidden="true" size={14} />
+            Export JSON
+          </button>
+        </div>
+      </div>
 
-      <form className="mt-6 space-y-6" noValidate autoComplete="off" onSubmit={submitProblem}>
+      {importError && (
+        <div role="alert" className="mt-4 border-l-2 border-error pl-3">
+          <p className="font-medium text-error">Import failed</p>
+          <p className="mt-1 wrap-anywhere whitespace-pre-line text-ink">{importError}</p>
+        </div>
+      )}
+
+      <form ref={form} className="mt-6 space-y-6" noValidate autoComplete="off" onSubmit={submitProblem}>
         <SymbolToolbar onInsert={insertSymbol} />
 
         <fieldset className="min-w-0">
@@ -107,17 +241,13 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
                     {index + 1}
                   </span>
                   <label htmlFor={`premise-${id}`} className="sr-only">Premise {index + 1}</label>
-                  <input
+                  <FormulaInput
                     id={`premise-${id}`}
-                    ref={(input) => registerPremise(id, input)}
-                    type="text"
+                    inputRef={(input) => registerPremise(id, input)}
                     name="gamma"
-                    defaultValue={initialValue}
+                    initialValue={initialValue}
                     placeholder="p ∧ q"
-                    spellCheck={false}
-                    autoCapitalize="off"
                     onFocus={rememberFormula}
-                    className={formulaClass}
                   />
                   <button
                     type="button"
@@ -135,7 +265,7 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
           <button
             type="button"
             onClick={addPremise}
-            className="mt-2 inline-flex min-h-8 cursor-pointer items-center gap-1.5 rounded-control border border-divider bg-surface px-2.5 text-xs font-medium text-ink hover:border-muted hover:bg-field"
+            className={`mt-2 ${secondaryButtonClass}`}
           >
             <Plus aria-hidden="true" size={14} />
             Add premise
@@ -146,19 +276,15 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
           <label htmlFor="conclusion" className="mb-2 block font-medium">
             Conclusion <span className="text-muted">(A)</span>
           </label>
-          <input
+          <FormulaInput
+            key={conclusion.id}
             id="conclusion"
-            ref={conclusionInput}
-            type="text"
+            inputRef={(input) => { conclusionInput.current = input }}
             name="conclusion"
-            defaultValue={initialConclusion}
+            initialValue={conclusion.initialValue}
             placeholder="q"
-            spellCheck={false}
-            autoCapitalize="off"
             onFocus={rememberFormula}
-            onInput={(event) => setHasConclusion(Boolean(event.currentTarget.value.trim()))}
-            required
-            className={formulaClass}
+            onInput={(event) => setHasConclusion(hasFormula(event.currentTarget.value))}
           />
         </div>
 
@@ -190,7 +316,7 @@ export default function ProblemEditor({ solving, onSolve }: ProblemEditorProps) 
           </div>
           <button
             type="submit"
-            disabled={solving || !hasConclusion}
+            disabled={busy || !hasConclusion}
             className={`inline-flex min-h-10 min-w-37.5 shrink-0 cursor-pointer items-center justify-center gap-2 rounded-control bg-action px-4 font-semibold text-ink enabled:hover:bg-action/80 disabled:opacity-75 ${solving ? 'disabled:cursor-wait' : 'disabled:cursor-not-allowed'}`}
           >
             {solving ? (

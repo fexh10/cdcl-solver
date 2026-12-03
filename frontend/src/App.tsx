@@ -41,7 +41,11 @@ export default function App() {
     <>
       <Header page="solver" />
       <main className="mx-auto grid max-w-6xl min-w-0 px-5 py-8 sm:px-8 sm:py-12 md:grid-cols-[minmax(0,1.18fr)_minmax(0,1fr)] lg:py-14">
-        <ProblemEditor solving={state.phase === 'solving'} onSolve={handleSolve} />
+        <ProblemEditor
+          solving={state.phase === 'solving'}
+          onImportSuccess={() => setState({ phase: 'idle' })}
+          onSolve={handleSolve}
+        />
         <ResultPanel state={state} />
         {state.phase === 'success' && (
           <AuxiliaryTooltips encoding={encoding}>
