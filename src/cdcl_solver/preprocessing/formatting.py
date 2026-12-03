@@ -1,5 +1,6 @@
 """Format propositional syntax trees using Unicode notation."""
 
+from cdcl_solver.deadline import check_deadline
 from cdcl_solver.preprocessing.ast import (
     And,
     Constant,
@@ -18,6 +19,7 @@ def format_formula(formula: Formula) -> str:
 
 
 def _format_formula(formula: Formula, *, nested: bool = True) -> str:
+    check_deadline()
     match formula:
         case Variable(name):
             return name

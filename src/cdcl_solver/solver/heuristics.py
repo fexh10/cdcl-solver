@@ -3,6 +3,7 @@
 from abc import ABC, abstractmethod
 from collections.abc import Sequence
 
+from cdcl_solver.deadline import check_each
 from cdcl_solver.solver.state import SolverState
 
 
@@ -21,7 +22,7 @@ class FirstUnassignedHeuristic(BranchingHeuristic):
     """Choose the smallest unassigned variable with a positive literal."""
 
     def select_literal(self, state: SolverState) -> int | None:
-        for variable in range(1, state.num_variables + 1):
+        for variable in check_each(range(1, state.num_variables + 1)):
             if state.values[variable] is None:
                 return variable
         return None
@@ -41,15 +42,15 @@ class VSIDSHeuristic(BranchingHeuristic):
 
     def update_activity(self, learned_clause: Sequence[int]) -> None:
         """Increase each variable's activity once for this learned clause."""
-        variables = {abs(literal) for literal in learned_clause}
-        if any(variable == 0 or variable >= len(self.activity) for variable in variables):
+        variables = {abs(literal) for literal in check_each(learned_clause)}
+        if any(variable == 0 or variable >= len(self.activity) for variable in check_each(variables)):
             raise ValueError("learned clause contains an invalid variable")
-        for variable in variables:
+        for variable in check_each(variables):
             self.activity[variable] += 1.0
 
     def decay_activity(self) -> None:
         """Apply one activity decay step."""
-        for variable in range(1, len(self.activity)):
+        for variable in check_each(range(1, len(self.activity))):
             self.activity[variable] *= self.decay_factor
 
     def on_learned_clause(self, learned_clause: Sequence[int]) -> None:
@@ -62,7 +63,7 @@ class VSIDSHeuristic(BranchingHeuristic):
             raise ValueError("activity scores must cover all variables in the state")
 
         best_variable = None
-        for variable in range(1, state.num_variables + 1):
+        for variable in check_each(range(1, state.num_variables + 1)):
             if state.values[variable] is None and (
                 best_variable is None
                 or self.activity[variable] > self.activity[best_variable]

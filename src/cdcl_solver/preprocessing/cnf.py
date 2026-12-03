@@ -3,6 +3,7 @@
 from collections.abc import Mapping
 from types import MappingProxyType
 
+from cdcl_solver.deadline import check_deadline
 from cdcl_solver.preprocessing.ast import (
     And,
     Constant,
@@ -41,6 +42,7 @@ class TseitinEncoder:
 
     def encode(self, formula: Formula) -> int:
         """Return the positive literal equivalent to ``formula``."""
+        check_deadline()
         if isinstance(formula, Variable):
             if formula.name not in self.variable_to_id:
                 variable_id = self._next_id

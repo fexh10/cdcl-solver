@@ -3,6 +3,8 @@
 from dataclasses import dataclass
 import re
 
+from cdcl_solver.deadline import check_deadline
+
 
 @dataclass(frozen=True, slots=True)
 class Token:
@@ -44,6 +46,7 @@ def tokenize(source: str) -> list[Token]:
     position = 0
 
     while position < len(source):
+        check_deadline()
         character = source[position]
         if character.isspace():
             position += 1
@@ -79,4 +82,5 @@ def tokenize(source: str) -> list[Token]:
         tokens.append(Token(value, value, position, source[position : position + width]))
         position += width
 
+    check_deadline()
     return tokens

@@ -1,5 +1,6 @@
 """Parse propositional formulas into syntax trees."""
 
+from cdcl_solver.deadline import check_deadline
 from cdcl_solver.preprocessing.ast import (
     And,
     Constant,
@@ -33,6 +34,7 @@ class _Parser:
         return formula
 
     def _current(self) -> Token | None:
+        check_deadline()
         if self._index < len(self._tokens):
             return self._tokens[self._index]
         return None

@@ -1,17 +1,19 @@
 """Propositional resolution and First-UIP conflict analysis."""
 
+from cdcl_solver.deadline import check_deadline, check_each
 from cdcl_solver.solver.state import SolverState
 from cdcl_solver.solver.trace import TraceCallback, TraceEvent
 
 
 def resolve_clauses(first: list[int], second: list[int], pivot: int) -> list[int]:
     """Resolve on a positive variable ID, retaining literals in first-seen order."""
+    check_deadline()
     if type(pivot) is not int or pivot <= 0:
         raise ValueError("pivot must be a positive variable ID")
 
-    if pivot in first and -pivot in second:
+    if pivot in check_each(first) and -pivot in check_each(second):
         first_pivot = pivot
-    elif -pivot in first and pivot in second:
+    elif -pivot in check_each(first) and pivot in check_each(second):
         first_pivot = -pivot
     else:
         raise ValueError(f"clauses must contain complementary literals for pivot {pivot}")
@@ -20,7 +22,7 @@ def resolve_clauses(first: list[int], second: list[int], pivot: int) -> list[int
         dict.fromkeys(
             literal
             for clause, removed in ((first, first_pivot), (second, -first_pivot))
-            for literal in clause
+            for literal in check_each(clause)
             if literal != removed
         )
     )
@@ -30,6 +32,7 @@ def analyze_conflict(
     state: SolverState, conflict_clause_index: int, *, trace: TraceCallback | None = None
 ) -> tuple[list[int], int]:
     """Return the First-UIP learned clause and its backjump level."""
+    check_deadline()
     decision_level = state.decision_level
     if decision_level <= 0:
         raise ValueError("conflict analysis requires a positive decision level")
@@ -39,9 +42,9 @@ def analyze_conflict(
     ):
         raise ValueError("conflict clause index must identify an existing clause")
 
-    learned_clause = list(dict.fromkeys(state.clauses[conflict_clause_index]))
+    learned_clause = list(dict.fromkeys(check_each(state.clauses[conflict_clause_index])))
     if any(
-        state.values[abs(literal)] != (literal < 0) for literal in learned_clause
+        state.values[abs(literal)] != (literal < 0) for literal in check_each(learned_clause)
     ):
         raise ValueError("conflict clause must be falsified by the current assignment")
 
@@ -50,7 +53,7 @@ def analyze_conflict(
     while True:
         current_level_literals = {
             literal
-            for literal in learned_clause
+            for literal in check_each(learned_clause)
             if state.levels[abs(literal)] == decision_level
         }
         if len(current_level_literals) == 1:
@@ -59,7 +62,7 @@ def analyze_conflict(
             raise ValueError("conflict has no literal at the current decision level")
 
         pivot = next(
-            (abs(literal) for literal in trail if -literal in current_level_literals),
+            (abs(literal) for literal in check_each(trail) if -literal in current_level_literals),
             None,
         )
         if pivot is None:
@@ -80,7 +83,7 @@ def analyze_conflict(
     if trace is not None:
         trace(TraceEvent("first_uip", decision_level, literal=-uip_literal))
     backjump_level = max(
-        (state.levels[abs(literal)] for literal in learned_clause if literal != uip_literal),
+        (state.levels[abs(literal)] for literal in check_each(learned_clause) if literal != uip_literal),
         default=0,
     )
     return learned_clause, backjump_level

@@ -59,6 +59,10 @@ export async function solveProblem(problem: SolveRequest): Promise<SolveResponse
     body: JSON.stringify(problem),
   })
 
+  if (response.status === 504) {
+    throw new Error('The solver exceeded the execution time limit.\nNo SAT or UNSAT result could be determined.')
+  }
+
   if (!response.ok) {
     const body: unknown = await response.json().catch(() => undefined)
     const detail = getErrorDetail(body)

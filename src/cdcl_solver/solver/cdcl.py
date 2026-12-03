@@ -4,6 +4,7 @@ from collections.abc import Mapping
 from dataclasses import dataclass
 from types import MappingProxyType
 
+from cdcl_solver.deadline import check_deadline, check_each, execution_deadline
 from cdcl_solver.solver.conflict_analysis import analyze_conflict
 from cdcl_solver.solver.heuristics import BranchingHeuristic, VSIDSHeuristic
 from cdcl_solver.solver.propagation import propagate
@@ -26,8 +27,12 @@ def handle_conflict(
     if trace is not None:
         trace(TraceEvent("backjump", source_level, target_level=backjump_level))
 
-    unassigned_literals = [literal for literal in learned_clause if state.values[abs(literal)] is None]
-    if len(unassigned_literals) != 1 or any( state.values[abs(literal)] == (literal > 0) for literal in learned_clause):
+    unassigned_literals = [
+        literal for literal in check_each(learned_clause) if state.values[abs(literal)] is None
+    ]
+    if len(unassigned_literals) != 1 or any(
+        state.values[abs(literal)] == (literal > 0) for literal in check_each(learned_clause)
+    ):
         raise RuntimeError("learned clause must be unit after backjumping")
 
     asserting_literal = unassigned_literals[0]
@@ -62,6 +67,7 @@ class CDCLSolver:
     """Solve a CNF with First-UIP clause learning and an injectable heuristic.
 
     The optional trace callback receives events as they occur during the search.
+    The optional deadline is an absolute timestamp measured by time.monotonic().
     """
 
     def __init__(
@@ -71,11 +77,16 @@ class CDCLSolver:
         *,
         num_variables: int | None = None,
         trace: TraceCallback | None = None,
+        deadline: float | None = None,
     ) -> None:
-        self.state = SolverState(clauses, num_variables=num_variables)
-        self.heuristic = (
-            heuristic if heuristic is not None else VSIDSHeuristic(self.state.num_variables)
-        )
+        with execution_deadline(deadline) as effective_deadline:
+            self._deadline = effective_deadline
+            check_deadline()
+            self.state = SolverState(clauses, num_variables=num_variables)
+            self.heuristic = (
+                heuristic if heuristic is not None else VSIDSHeuristic(self.state.num_variables)
+            )
+            check_deadline()
         self._trace = trace
         self._result: SolveResult | None = None
 
@@ -84,6 +95,13 @@ class CDCLSolver:
         if self._result is not None:
             return self._result
 
+        with execution_deadline(self._deadline) as effective_deadline:
+            self._deadline = effective_deadline
+            self._result = self._search()
+        return self._result
+
+    def _search(self) -> SolveResult:
+        check_deadline()
         state = self.state
         trace = self._trace
         decisions = conflicts = learned_clauses = 0
@@ -93,6 +111,7 @@ class CDCLSolver:
         conflict = propagate(state, trace=trace)
 
         while True:
+            check_deadline()
             if conflict is not None:
                 conflicts += 1
                 if trace is not None:
@@ -110,13 +129,13 @@ class CDCLSolver:
                 continue
 
             if all(
-                any(state.values[abs(literal)] == (literal > 0) for literal in clause)
-                for clause in state.clauses
+                any(state.values[abs(literal)] == (literal > 0) for literal in check_each(clause))
+                for clause in check_each(state.clauses)
             ):
                 assignment = MappingProxyType(
                     {
                         variable: state.values[variable] is True
-                        for variable in range(1, state.num_variables + 1)
+                        for variable in check_each(range(1, state.num_variables + 1))
                     }
                 )
                 break
@@ -137,15 +156,16 @@ class CDCLSolver:
                 trace(TraceEvent("decision", state.decision_level, literal=literal))
             conflict = propagate(state, trace=trace)
 
-        self._result = SolveResult(
+        result = SolveResult(
             satisfiable=assignment is not None,
             assignment=assignment,
             decisions=decisions,
             conflicts=conflicts,
             learned_clauses=learned_clauses,
         )
+        check_deadline()
         if trace is not None:
             trace(
-                TraceEvent("outcome", state.decision_level, satisfiable=self._result.satisfiable)
+                TraceEvent("outcome", state.decision_level, satisfiable=result.satisfiable)
             )
-        return self._result
+        return result

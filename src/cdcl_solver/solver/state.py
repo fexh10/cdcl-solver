@@ -1,5 +1,7 @@
 """Internal state of a CDCL SAT solver."""
 
+from cdcl_solver.deadline import check_each
+
 
 class SolverState:
     """Hold the clause database, assignments, and propagation trail.
@@ -12,14 +14,15 @@ class SolverState:
         self, clauses: list[list[int]], num_variables: int | None = None
     ) -> None:
         inferred_count = max(
-            (abs(literal) for clause in clauses for literal in clause), default=0
+            (abs(literal) for clause in check_each(clauses) for literal in check_each(clause)),
+            default=0,
         )
         if num_variables is None:
             num_variables = inferred_count
         elif num_variables < inferred_count or num_variables < 0:
             raise ValueError("num_variables must cover all variables in clauses")
 
-        self.clauses = [list(dict.fromkeys(clause)) for clause in clauses]
+        self.clauses = [list(dict.fromkeys(check_each(clause))) for clause in check_each(clauses)]
         self.num_variables = num_variables
         self.values: list[bool | None] = [None] * (num_variables + 1)
         self.levels: list[int] = [-1] * (num_variables + 1)
@@ -62,7 +65,7 @@ class SolverState:
             return
 
         trail_start = self.trail_limits[target_level]
-        for literal in self.trail[trail_start:]:
+        for literal in check_each(self.trail[trail_start:]):
             variable = abs(literal)
             self.values[variable] = None
             self.levels[variable] = -1
