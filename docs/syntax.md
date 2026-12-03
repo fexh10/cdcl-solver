@@ -50,3 +50,25 @@ Parentheses override precedence.
 `p ∨ q ∧ ¬r` groups as `p ∨ (q ∧ (¬r))`. A chain of biconditionals must be grouped explicitly, as in `(p ↔ q) ↔ r` or `p ↔ (q ↔ r)`.
 
 ASCII and Unicode operators can be mixed in one formula. For example, `!(p & q) -> r`, `¬(p ∧ q) → r`, and `¬(p & q) → r` have the same meaning.
+
+## JSON input format
+
+The CLI and the web UI use the same JSON format for entailment problems.
+
+```json
+{
+  "gamma": ["p → q", "p"],
+  "conclusion": "q"
+}
+```
+
+The `gamma` array contains propositional formula strings for the premises. The `conclusion` field is a non-empty formula string. Both ASCII and Unicode formula syntax work inside JSON strings, so `"p -> q"` and `"p → q"` are equivalent.
+
+Use an empty `gamma` array for a problem with no premises.
+
+```json
+{
+  "gamma": [],
+  "conclusion": "p → p"
+}
+```
